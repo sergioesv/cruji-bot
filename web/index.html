@@ -46,6 +46,8 @@
   .chips { display:flex; flex-wrap:wrap; gap:8px; }
   .chips button { padding:10px 14px; border-radius:999px; border:1px solid #3a332d; background:var(--tarjeta); color:var(--tinta); font-size:.95rem; cursor:pointer; }
   .chips button.sel { border-color:var(--cian); color:var(--cian); box-shadow:0 0 10px rgba(77,141,255,.5); }
+  .chips button.lleno { opacity:.5; cursor:not-allowed; color:var(--suave); }
+  .chips button small { display:block; font-size:.7rem; color:#ff8a5c; font-weight:700; }
   label { display:block; margin:10px 0 4px; font-weight:600; }
   .barra { position:fixed; left:0; right:0; bottom:0; background:rgba(11,11,13,.96); border-top:1px solid var(--borde); padding:12px 16px calc(12px + env(safe-area-inset-bottom)); }
   .barra div { max-width:520px; margin:0 auto; }
@@ -163,6 +165,7 @@ async function cargar() {
   pintarPie();
   pintarProductos();
   pintarLlegada();
+  setInterval(refrescarCupos, 30000);
   $("nombre").value = localStorage.getItem("nombre") || "";
   $("telefono").value = localStorage.getItem("telefono") || "";
   actualizarBoton();
@@ -314,17 +317,28 @@ function pintarResena() {
   caja.hidden = false;
 }
 
+async function refrescarCupos() {
+  try { const r = await fetch("/api/cupos"); if (r.ok) { menu.cupos = (await r.json()).opciones; pintarLlegada(); actualizarBoton(); } } catch (_) {}
+}
+
 function pintarLlegada() {
   const cont = $("llegada");
   cont.innerHTML = "";
+  const libres = Object.fromEntries((menu.cupos || []).map((c) => [c.min, c.libres]));
+  if (llegaEn != null && libres[llegaEn] === 0) llegaEn = null; // se llenó mientras elegía
   for (const m of menu.opcionesLlegada) {
     const b = document.createElement("button");
+    const lleno = libres[m] === 0;
     b.textContent = m === 0 ? "Ya voy en camino" : `${m} min`;
-    b.className = llegaEn === m ? "sel" : "";
+    if (lleno) { const sm = document.createElement("small"); sm.textContent = "lleno"; b.appendChild(sm); }
+    b.className = lleno ? "lleno" : llegaEn === m ? "sel" : "";
+    b.disabled = lleno;
     b.onclick = () => { llegaEn = m; pintarLlegada(); actualizarBoton(); };
     cont.appendChild(b);
   }
-  $("explicaLlegada").textContent = llegaEn == null ? "" :
+  const todoLleno = menu.opcionesLlegada.every((m) => libres[m] === 0);
+  $("explicaLlegada").textContent = todoLleno ? "Ahorita tenemos la cocina llena 🔥 Ven y pide en el local, o intenta en un ratico."
+    : llegaEn == null ? "" :
     llegaEn <= menu.minutosPreparacion ? "Lo empezamos a preparar apenas lo separes 🔥"
     : `Lo empezamos a preparar ${menu.minutosPreparacion} min antes de que llegues, para que lo recibas recién hecho 🔥`;
 }
@@ -375,7 +389,10 @@ $("separar").onclick = async () => {
   try {
     const r = await fetch("/api/separar", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ nombre, telefono, llegaEn, items, notas }) });
     const d = await r.json();
-    if (!r.ok) throw new Error(d.error || "No se pudo separar. Intenta otra vez.");
+    if (!r.ok) {
+      if (d.cupos) { menu.cupos = d.cupos; pintarLlegada(); }
+      throw new Error(d.error || "No se pudo separar. Intenta otra vez.");
+    }
     localStorage.setItem("nombre", nombre);
     localStorage.setItem("telefono", telefono);
     localStorage.setItem("pedido", d.token);

@@ -2898,6 +2898,11 @@ const OPCIONES_LLEGADA = (SEP.opcionesLlegada || [0, 10, 15, 20, 30, 45, 60]).ma
 const MAX_ACTIVOS_POR_PERSONA = Number(SEP.maximoPorPersona) || 2;
 const MAX_UNIDADES_WEB = Number(SEP.maximoUnidades) || 15;
 const MIN_NO_RECOGIDO = Number(SEP.minutosNoRecogido) || 40; // pasa la hora de llegada + esto: se avisa a cocina
+// CUPOS: la cocina es una sola persona. La página no puede prometer más de lo que se alcanza a freír,
+// y debe dejar espacio a los que piden en el mostrador. Se cuentan por franja de la HORA DE COCINAR.
+const MIN_FRANJA = Math.max(5, Number(SEP.minutosFranja) || 10);
+const CUPOS_FRANJA = Math.max(0, Number(SEP.cuposPorFranja ?? 3)); // 0 = sin límite
+const UNIDADES_PEDIDO_GRANDE = Number(SEP.unidadesPedidoGrande) || 4; // más que esto ocupa 2 cupos
 const CLAVE_ESP32 = String(env.ESP32_CLAVE || "").trim();
 const CLAVE_COCINA_WEB = String(env.COCINA_CLAVE || env.ESP32_CLAVE || "").trim();
 
@@ -2906,6 +2911,18 @@ const separadoPorCodigo = (n) => separados.find((s) => s.codigo === Number(n));
 const separadoActivo = (s) => ["nuevo", "preparando", "listo"].includes(s.estado);
 // Momento en que cocina debe empezar a prepararlo
 const horaDeCocinar = (s) => s.llegada - MIN_PREPARACION * MIN;
+const franjaDe = (ts) => Math.floor(Math.max(ts, ahora()) / (MIN_FRANJA * MIN)); // si ya pasó su hora, ocupa la franja de ahora
+const cuposQueOcupa = (items) => (unidades(items) > UNIDADES_PEDIDO_GRANDE ? 2 : 1);
+// Cupos que quedan en la franja en que habría que cocinar a alguien que llega en "llegaEn" minutos
+function cuposLibres(llegaEn) {
+  if (!CUPOS_FRANJA) return 99;
+  const franja = franjaDe(ahora() + (llegaEn - MIN_PREPARACION) * MIN);
+  const ocupados = separados
+    .filter((s) => ["nuevo", "preparando"].includes(s.estado) && franjaDe(horaDeCocinar(s)) === franja)
+    .reduce((t, s) => t + cuposQueOcupa(s.items), 0);
+  return Math.max(0, CUPOS_FRANJA - ocupados);
+}
+const estadoCupos = () => ({ opciones: OPCIONES_LLEGADA.map((m) => ({ min: m, libres: cuposLibres(m) })) });
 const fmtHoraTs = (ts) =>
   new Intl.DateTimeFormat("es-CO", { timeZone: "America/Bogota", hour: "numeric", minute: "2-digit", hour12: true }).format(new Date(ts));
 
@@ -2941,6 +2958,7 @@ function datosMenuWeb() {
     nequi: NEQUI,
     whatsapp: soloDigitos(NEGOCIO.whatsappBot || env.NUMERO_BOT || ""),
     opcionesLlegada: OPCIONES_LLEGADA,
+    cupos: estadoCupos().opciones,
     salsas: SALSAS.incluidas || [],
     minutosPreparacion: MIN_PREPARACION,
     productos,
@@ -3004,6 +3022,16 @@ function crearSeparado(body, ip) {
   if (!items.length) return { error: "Elige al menos un producto." };
   if (unidades(items) > MAX_UNIDADES_WEB)
     return { error: `Para más de ${MAX_UNIDADES_WEB} unidades escríbenos por WhatsApp y lo cuadramos 😊` };
+
+  if (cuposLibres(llegaEn) < cuposQueOcupa(items)) {
+    const otra = OPCIONES_LLEGADA.find((m) => m > llegaEn && cuposLibres(m) >= cuposQueOcupa(items));
+    return {
+      error: otra != null
+        ? `A esa hora ya tenemos la cocina llena 🔥 Elige ${otra} min o más y te lo tenemos recién hecho.`
+        : "Ahorita tenemos la cocina llena 🔥 Ven y pide en el local, o intenta en un ratico.",
+      cupos: estadoCupos().opciones,
+    };
+  }
 
   const activosMios = separados.filter((s) => separadoActivo(s) && s.telefono === tel);
   if (activosMios.length >= MAX_ACTIVOS_POR_PERSONA)
@@ -3295,6 +3323,7 @@ app.get(["/", "/index.html"], (_req, res) => {
 app.use(express.static(CARPETA_WEB, { maxAge: "5m" }));
 
 app.get("/api/menu", (_req, res) => res.json(datosMenuWeb()));
+app.get("/api/cupos", (_req, res) => res.json(estadoCupos()));
 app.post("/api/separar", (req, res) => {
   if (demasiadosIntentos(req.ip)) return res.status(429).json({ error: "Muchos intentos seguidos. Espera unos minutos 🙏" });
   const r = crearSeparado(req.body, req.ip);
