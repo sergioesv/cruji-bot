@@ -2933,8 +2933,11 @@ function datosMenuWeb() {
     abierto: abierto() && SEPARAR_ACTIVO,
     mensajeCerrado: !SEPARAR_ACTIVO ? "Por ahora no se puede separar desde la página." : abierto() ? "" : mensajeCerrado(),
     direccionLocal: LOCAL,
+    telefono: soloDigitos(NEGOCIO.telefonoPublico || NEGOCIO.telefono),
+    horario: String(NEGOCIO.horarioTexto || "").trim() || (ABRE != null && CIERRA != null ? `Todos los días de ${fmtHora(ABRE)} a ${fmtHora(CIERRA)}` : ""),
+    enlaceMaps: String(NEGOCIO.enlaceGoogleMaps || "").trim(),
     nequi: NEQUI,
-    whatsapp: soloDigitos(env.NUMERO_BOT || ""),
+    whatsapp: soloDigitos(NEGOCIO.whatsappBot || env.NUMERO_BOT || ""),
     opcionesLlegada: OPCIONES_LLEGADA,
     salsas: SALSAS.incluidas || [],
     minutosPreparacion: MIN_PREPARACION,
@@ -3250,6 +3253,43 @@ app.use((req, _res, next) => {
 const CARPETA_WEB = path.join(path.dirname(fileURLToPath(import.meta.url)), "web");
 app.set("trust proxy", 1); // Railway (un proxy) pone la IP real del visitante en x-forwarded-for
 app.get("/salud", (_req, res) => res.send(`${MARCA}: bot activo`));
+// Página principal con los datos del negocio para Google (nombre, dirección, teléfono, menú) en JSON-LD
+function datosGoogle() {
+  const tel = soloDigitos(NEGOCIO.telefonoPublico || NEGOCIO.telefono);
+  const base = urlPublica || "";
+  const secciones = new Map();
+  for (const id of IDS) {
+    const p = PRODUCTOS[id];
+    if (esAdicion(id)) continue;
+    const cat = String(p.categoria || "Menú").replace(/\p{Extended_Pictographic}/gu, "").trim();
+    secciones.set(cat, [...(secciones.get(cat) || []), { "@type": "MenuItem", name: p.nombre, ...(p.descripcion ? { description: p.descripcion } : {}), offers: { "@type": "Offer", price: String(p.precio), priceCurrency: "COP" } }]);
+  }
+  return {
+    "@context": "https://schema.org",
+    "@type": "FastFoodRestaurant",
+    name: MARCA,
+    ...(base ? { url: base + "/", image: base + "/logo.jpg" } : {}),
+    ...(tel ? { telephone: "+57" + tel.replace(/^57(?=\d{10}$)/, "") } : {}),
+    ...(LOCAL ? { address: { "@type": "PostalAddress", streetAddress: LOCAL.split(",")[0].trim(), addressLocality: NEGOCIO.ciudad || "", addressRegion: NEGOCIO.departamento || "", addressCountry: "CO" } } : {}),
+    ...(LOCAL_GPS ? { geo: { "@type": "GeoCoordinates", latitude: LOCAL_GPS.lat, longitude: LOCAL_GPS.lng } } : {}),
+    ...(NEGOCIO.enlaceGoogleMaps ? { hasMap: NEGOCIO.enlaceGoogleMaps } : {}),
+    servesCuisine: "Comida rápida",
+    priceRange: "$",
+    acceptsReservations: false,
+    hasMenu: { "@type": "Menu", hasMenuSection: [...secciones].map(([name, items]) => ({ "@type": "MenuSection", name, hasMenuItem: items })) },
+  };
+}
+let plantillaInicio = null;
+app.get(["/", "/index.html"], (_req, res) => {
+  try {
+    plantillaInicio ??= fs.readFileSync(path.join(CARPETA_WEB, "index.html"), "utf8");
+    const ld = JSON.stringify(datosGoogle()).replace(/</g, "\\u003c");
+    res.type("html").set("Cache-Control", "no-cache").send(plantillaInicio.replace("<!--DATOS_GOOGLE-->", `<script type="application/ld+json">${ld}</script>`));
+  } catch (e) {
+    console.error("No pude armar la página:", e.message);
+    res.status(500).send("Error cargando la página");
+  }
+});
 app.use(express.static(CARPETA_WEB, { maxAge: "5m" }));
 
 app.get("/api/menu", (_req, res) => res.json(datosMenuWeb()));
