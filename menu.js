@@ -239,8 +239,8 @@ export const NEGOCIO = {
   horaAbre: "",
   horaCierra: "",
 
-  nequi: "3026801968", // ⚠️ número de Nequi del negocio, ej: "3001234567". Vacío = solo efectivo. Con número, el bot ofrece botones Nequi / Efectivo
-  nequiTitular: "sergio", // a nombre de quién está el Nequi, ej: "Sergio E." (el cliente lo ve al transferir y confía más)
+  nequi: "", // ⚠️ PENDIENTE: el número real de Nequi (3026801968 es del administrador, NO es Nequi). número de Nequi del negocio, ej: "3001234567". Vacío = solo efectivo. Con número, el bot ofrece botones Nequi / Efectivo
+  nequiTitular: "", // a nombre de quién está el Nequi, ej: "Sergio E." (el cliente lo ve al transferir y confía más)
   telefono: "3108443874", // número del local para llamar si hay una urgencia (el bot lo da a clientes que esperan)
 
   // ---------- PÁGINA WEB Y GOOGLE ----------

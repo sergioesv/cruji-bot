@@ -16,6 +16,8 @@
   * { box-sizing:border-box; }
   body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--fondo); color:var(--tinta); }
   header { text-align:center; padding:14px 16px 4px; background:radial-gradient(circle at 50% 40%, #2a1306 0%, var(--fondo) 70%); }
+  /* El logo es neón sobre negro: "screen" borra el negro y deja solo la luz sobre el fondo */
+  header img, .pie-logo { mix-blend-mode:screen; }
   header img { width:min(240px, 62vw); height:auto; display:block; margin:0 auto; }
   header p { margin:6px 0 0; color:var(--cian); text-shadow:0 0 8px rgba(77,141,255,.6); font-weight:600; }
   main { max-width:520px; margin:0 auto; padding:8px 16px 24px; }
@@ -60,7 +62,7 @@
   .caja { background:var(--tarjeta); border:1px solid var(--borde); border-radius:14px; padding:14px; text-align:left; margin-top:14px; }
   .oculto { display:none !important; }
   .pie { max-width:520px; margin:0 auto; padding:8px 16px 150px; display:flex; gap:14px; align-items:flex-start; color:var(--suave); font-size:.95rem; border-top:1px solid var(--borde); padding-top:20px; }
-  .pie-logo { width:64px; height:auto; border-radius:10px; flex:none; }
+  .pie-logo { width:64px; height:auto; flex:none; }
   .pie b { color:var(--tinta); font-size:1.05rem; }
   .pie a { color:var(--cian); }
   .pie-botones { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
