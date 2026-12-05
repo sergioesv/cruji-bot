@@ -249,6 +249,9 @@ export const NEGOCIO = {
   whatsappBot: "", // ⚠️ número del bot de WhatsApp, ej: "3001234567". Vacío = la página no muestra el botón "Pedir por WhatsApp"
   horarioTexto: "", // ⚠️ ej: "Todos los días de 4 p. m. a 11 p. m." (igual que en Google)
   enlaceGoogleMaps: "https://maps.app.goo.gl/fUrcj5piXEejk2mH7", // botón "Cómo llegar / Déjanos tu reseña"
+  enlaceResena: "", // opcional: enlace directo para escribir reseña (Perfil de Google → "Pedir reseñas"). Vacío = usa el de Maps
+  googleEstrellas: 4.9, // lo que muestra Google; actualízalo de vez en cuando (0 = no mostrar)
+  googleResenas: 13,
   ciudad: "Popayán",
   departamento: "Cauca",
   direccionLocal: "Carrera 3 # 3-21, Popayán", // si se puede recoger en el local, pon la dirección; vacío = solo domicilio

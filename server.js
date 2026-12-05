@@ -2936,6 +2936,8 @@ function datosMenuWeb() {
     telefono: soloDigitos(NEGOCIO.telefonoPublico || NEGOCIO.telefono),
     horario: String(NEGOCIO.horarioTexto || "").trim() || (ABRE != null && CIERRA != null ? `Todos los días de ${fmtHora(ABRE)} a ${fmtHora(CIERRA)}` : ""),
     enlaceMaps: String(NEGOCIO.enlaceGoogleMaps || "").trim(),
+    enlaceResena: String(NEGOCIO.enlaceResena || NEGOCIO.enlaceGoogleMaps || "").trim(),
+    google: { estrellas: Number(NEGOCIO.googleEstrellas) || 0, resenas: Number(NEGOCIO.googleResenas) || 0 },
     nequi: NEQUI,
     whatsapp: soloDigitos(NEGOCIO.whatsappBot || env.NUMERO_BOT || ""),
     opcionesLlegada: OPCIONES_LLEGADA,
