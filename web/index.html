@@ -30,7 +30,9 @@
   input:focus, select:focus { outline:none; border-color:var(--cian); box-shadow:0 0 0 2px rgba(46,230,230,.25); }
   .opcion { margin-top:8px; }
   .adic { margin-top:10px; padding-top:10px; border-top:1px dashed #3a332d; }
-  .adic > small { display:block; color:var(--suave); margin-bottom:6px; }
+  .adic > small { display:block; color:var(--suave); margin:8px 0 6px; }
+  .adic > small.cual { color:var(--marca2); font-weight:700; margin-top:0; }
+  .adic .chips.salsas button { padding:6px 10px; font-size:.85rem; }
   .adic .chips button { padding:8px 12px; font-size:.9rem; white-space:nowrap; }
   .chips .quitar { border-style:dashed; color:var(--suave); background:transparent; }
   .agotado { opacity:.45; }
@@ -66,10 +68,6 @@
   <h2>1. ¿Qué quieres?</h2>
   <div id="productos">Cargando menú…</div>
 
-  <div id="bloqueSalsas">
-    <h2>Salsas <span style="text-transform:none;letter-spacing:0;color:var(--suave);font-weight:400">· van gratis, quita las que no quieras</span></h2>
-    <div class="chips" id="salsas"></div>
-  </div>
   <label for="notas" style="margin-top:16px">¿Algo especial? <span style="font-weight:400;color:var(--suave)">(opcional)</span></label>
   <input id="notas" maxlength="120" placeholder="Ej: una sin salsas, la otra bien tostada">
 
@@ -96,7 +94,7 @@
       <div id="p1">✔ Separado</div><div id="p2">🔥 En cocina</div><div id="p3">✅ Listo</div>
     </div>
     <div class="caja">
-      <div id="estLista"></div>
+      <div id="estLista" style="white-space:pre-line"></div>
       <div style="margin-top:6px"><b>Total: <span id="estTotal"></span></b> · pagas al recoger</div>
       <div id="estDireccion" style="margin-top:6px"></div>
     </div>
@@ -162,21 +160,20 @@ function pintarProductos() {
     mas.disabled = p.agotado || unidades.length >= 15;
     mas.onclick = () => {
       const u = carrito[p.id] || (carrito[p.id] = { unidades: [] });
-      u.unidades.push({ opcion: p.opciones[0] || "", adiciones: {} });
+      u.unidades.push({ opcion: p.opciones[0] || "", adiciones: {}, salsas: p.llevaSalsas ? [...menu.salsas] : [] });
       pintarProductos(); actualizarBoton();
     };
     menos.onclick = () => { carrito[p.id].unidades.pop(); pintarProductos(); actualizarBoton(); };
 
     const ads = p.adiciones.map((id) => porId[id]).filter((a) => a && !a.agotado);
-    if (!p.agotado && (ads.length || p.opciones.length)) {
+    if (!p.agotado && (ads.length || p.opciones.length || p.llevaSalsas)) {
       unidades.forEach((u, k) => {
         const bloque = document.createElement("div");
         bloque.className = "adic";
         const titulo = document.createElement("small");
         const cual = unidades.length > 1 ? `${p.nombre} ${k + 1}` : "";
-        titulo.textContent = ads.length
-          ? (cual ? `${cual}: ` : "") + (ads.length === 1 ? `¿Le adicionas ${ads[0].etiqueta}?` : "¿Le adicionas algo?")
-          : cual;
+        titulo.textContent = cual;
+        titulo.className = "cual";
         if (titulo.textContent) bloque.appendChild(titulo);
         if (p.opciones.length) {
           const sel = document.createElement("select");
@@ -188,9 +185,11 @@ function pintarProductos() {
           bloque.appendChild(sel);
         }
         if (ads.length) {
+          const t = document.createElement("small");
+          t.textContent = ads.length === 1 ? `¿Le adicionas ${ads[0].etiqueta}?` : "Adiciones";
+          bloque.appendChild(t);
           const chips = document.createElement("div");
           chips.className = "chips";
-          if (p.opciones.length) chips.style.marginTop = "8px";
           for (const a of ads) {
             const b = document.createElement("button");
             const on = Boolean(u.adiciones[a.id]);
@@ -205,36 +204,33 @@ function pintarProductos() {
           }
           bloque.appendChild(chips);
         }
+        if (p.llevaSalsas && menu.salsas.length) {
+          const t = document.createElement("small");
+          t.textContent = "Salsas (gratis): quita las que no quieras";
+          const chips = document.createElement("div");
+          chips.className = "chips salsas";
+          for (const sa of menu.salsas) {
+            const b = document.createElement("button");
+            const on = u.salsas.includes(sa);
+            b.className = on ? "sel" : "";
+            b.setAttribute("aria-pressed", on);
+            b.textContent = (on ? "✓ " : "") + sa;
+            b.onclick = () => { u.salsas = on ? u.salsas.filter((x) => x !== sa) : menu.salsas.filter((x) => x === sa || u.salsas.includes(x)); pintarProductos(); };
+            chips.appendChild(b);
+          }
+          const todas = u.salsas.length === menu.salsas.length;
+          const b = document.createElement("button");
+          b.className = "quitar";
+          b.textContent = todas ? "Sin salsas" : "Todas";
+          b.onclick = () => { u.salsas = todas ? [] : [...menu.salsas]; pintarProductos(); };
+          chips.appendChild(b);
+          bloque.append(t, chips);
+        }
         d.appendChild(bloque);
       });
     }
     cont.appendChild(d);
   }
-  pintarSalsas();
-}
-
-// Salsas: van gratis; por defecto todas
-let salsasElegidas = null;
-function pintarSalsas() {
-  const cont = $("salsas");
-  if (!menu.salsas || !menu.salsas.length) { $("bloqueSalsas").classList.add("oculto"); return; }
-  if (!salsasElegidas) salsasElegidas = new Set(menu.salsas);
-  cont.innerHTML = "";
-  for (const sa of menu.salsas) {
-    const b = document.createElement("button");
-    const on = salsasElegidas.has(sa);
-    b.className = on ? "sel" : "";
-    b.setAttribute("aria-pressed", on);
-    b.textContent = (on ? "✓ " : "") + sa;
-    b.onclick = () => { on ? salsasElegidas.delete(sa) : salsasElegidas.add(sa); pintarSalsas(); };
-    cont.appendChild(b);
-  }
-  const todas = salsasElegidas.size === menu.salsas.length;
-  const b = document.createElement("button");
-  b.className = "quitar";
-  b.textContent = todas ? "Sin salsas" : "Todas";
-  b.onclick = () => { salsasElegidas = new Set(todas ? [] : menu.salsas); pintarSalsas(); };
-  cont.appendChild(b);
 }
 
 function pintarLlegada() {
@@ -270,9 +266,10 @@ function itemsParaEnviar() {
   for (const [id, c] of Object.entries(carrito)) {
     for (const u of c.unidades || []) {
       const ads = Object.keys(u.adiciones).sort();
-      const ya = items.find((i) => i.id === id && i.opcion === u.opcion && i.clave === ads.join(","));
+      const clave = ads.join(",") + "|" + u.salsas.join(",");
+      const ya = items.find((i) => i.id === id && i.opcion === u.opcion && i.clave === clave);
       if (ya) ya.cantidad++;
-      else items.push({ id, cantidad: 1, opcion: u.opcion, clave: ads.join(","), adiciones: ads.map((a) => ({ id: a, cantidad: 1 })) });
+      else items.push({ id, cantidad: 1, opcion: u.opcion, clave, salsas: [...u.salsas], adiciones: ads.map((a) => ({ id: a, cantidad: 1 })) });
     }
   }
   return items.map(({ clave, ...i }) => i);
@@ -291,12 +288,11 @@ $("separar").onclick = async () => {
   if (nombre.length < 2) { $("error").textContent = "Escribe tu nombre."; $("nombre").focus(); return; }
   if (telefono.replace(/\D/g, "").length < 10) { $("error").textContent = "Escribe tu celular (10 números)."; $("telefono").focus(); return; }
   const items = itemsParaEnviar();
-  const salsas = salsasElegidas ? [...salsasElegidas] : [];
   const notas = $("notas").value.trim();
   $("separar").disabled = true;
   $("separar").textContent = "Separando…";
   try {
-    const r = await fetch("/api/separar", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ nombre, telefono, llegaEn, items, salsas, notas }) });
+    const r = await fetch("/api/separar", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ nombre, telefono, llegaEn, items, notas }) });
     const d = await r.json();
     if (!r.ok) throw new Error(d.error || "No se pudo separar. Intenta otra vez.");
     localStorage.setItem("nombre", nombre);
@@ -324,7 +320,7 @@ function pintarEstado(d) {
   $("estCodigo").textContent = "#" + d.codigo;
   $("estTitulo").textContent = titulo;
   $("estTexto").textContent = texto(d);
-  $("estLista").textContent = d.lista + (d.salsas ? ` · Salsas: ${d.salsas}` : "") + (d.notas ? ` · ${d.notas}` : "");
+  $("estLista").textContent = d.lista + (d.notas ? ` · ${d.notas}` : "");
   $("estTotal").textContent = pesos(d.total);
   $("estDireccion").textContent = d.direccionLocal ? "📍 " + d.direccionLocal : "";
   const nivel = { nuevo: 1, preparando: 2, listo: 3, entregado: 3, cancelado: 0 }[d.estado] || 1;
@@ -361,7 +357,6 @@ $("otroPedido").onclick = (e) => {
   ultimoEstado = null;
   for (const k in carrito) delete carrito[k];
   llegaEn = null;
-  salsasElegidas = null;
   $("notas").value = "";
   $("vistaEstado").classList.add("oculto");
   $("vistaPedido").classList.remove("oculto");

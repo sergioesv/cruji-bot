@@ -138,6 +138,8 @@ const esBebida = (id) => norm(PRODUCTOS[id]?.categoria).includes("bebida");
 // Adiciones (menu.js → esAdicion): no se venden solas, van encima de los productos que las nombran en "adiciones"
 const esAdicion = (id) => PRODUCTOS[id]?.esAdicion === true;
 const adicionesDe = (id) => (PRODUCTOS[id]?.adiciones || []).filter((a) => PRODUCTOS[a] && esAdicion(a));
+// Salsas por producto: todo lo que no sea bebida ni adición, salvo que menu.js diga llevaSalsas: false
+const llevaSalsas = (id) => Boolean(SALSAS.incluidas?.length) && !esBebida(id) && !esAdicion(id) && PRODUCTOS[id]?.llevaSalsas !== false;
 const etiquetaAdicion = (a) => String(PRODUCTOS[a].etiqueta || PRODUCTOS[a].nombre).trim();
 // "papa, chorizo, lomo o pollo $4.000 · salchicha $3.000 · queso $1.000"
 function textoPreciosAdiciones(ids) {
@@ -2909,6 +2911,7 @@ function datosMenuWeb() {
       opciones: p.opciones || [],
       agotado: agotados.has(id),
       esAdicion: esAdicion(id),
+      llevaSalsas: llevaSalsas(id),
       etiqueta: esAdicion(id) ? etiquetaAdicion(id) : "",
       adiciones: adicionesDe(id),
     };
@@ -2934,7 +2937,6 @@ function estadoPublico(s) {
     codigo: s.codigo,
     nombre: s.nombre,
     lista: s.lista,
-    salsas: s.salsas || "",
     notas: s.notas || "",
     total: s.total,
     estado: s.estado,
@@ -2972,7 +2974,17 @@ function crearSeparado(body, ip) {
       if (ya) ya.cantidad += n;
       else adiciones.push({ id: a.id, cantidad: n });
     }
-    items.push({ id: it.id, cantidad, nota: opcion, adiciones });
+    // Salsas de esta unidad: solo se dice lo distinto a "todas" ("sin piña", "SIN SALSAS", "solo tomate")
+    let salsas = "";
+    if (llevaSalsas(it.id) && Array.isArray(it.salsas)) {
+      const todas = SALSAS.incluidas;
+      const si = todas.filter((x) => it.salsas.includes(x));
+      const no = todas.filter((x) => !si.includes(x));
+      salsas = !no.length ? "" : !si.length ? "SIN SALSAS" : no.length <= si.length ? `sin ${no.join(", ").toLowerCase()}` : `solo ${si.join(", ").toLowerCase()}`;
+    }
+    const previo = items.find((x) => x.id === it.id && x.nota === opcion && x.salsas === salsas && JSON.stringify(x.adiciones) === JSON.stringify(adiciones));
+    if (previo) previo.cantidad += cantidad;
+    else items.push({ id: it.id, cantidad, nota: opcion, adiciones, salsas });
   }
   if (!items.length) return { error: "Elige al menos un producto." };
   if (unidades(items) > MAX_UNIDADES_WEB)
@@ -2986,13 +2998,8 @@ function crearSeparado(body, ip) {
   const subtotal = items.reduce((t, i) => t + (precioDe(i.id) + i.adiciones.reduce((u, a) => u + precioDe(a.id) * a.cantidad, 0)) * i.cantidad, 0);
   // "1x Lomo papa + queso + pollo, 1x Lomo papa, 1x Burrito"
   const lista = items
-    .map((i) => `${i.cantidad}x ${nombreItem(i)}${i.adiciones.map((a) => ` + ${a.cantidad > 1 ? a.cantidad + " " : ""}${etiquetaAdicion(a.id)}`).join("")}`)
-    .join(", ");
-  // Salsas (van gratis): "todas", "sin salsas" o "sin piña, ajo"
-  const todasSalsas = SALSAS.incluidas || [];
-  const elegidas = Array.isArray(body?.salsas) ? todasSalsas.filter((x) => body.salsas.includes(x)) : todasSalsas;
-  const faltan = todasSalsas.filter((x) => !elegidas.includes(x));
-  const salsas = !todasSalsas.length ? "" : !faltan.length ? "todas" : !elegidas.length ? "SIN SALSAS" : faltan.length <= elegidas.length ? `sin ${faltan.join(", ").toLowerCase()}` : `solo ${elegidas.join(", ").toLowerCase()}`;
+    .map((i) => `${i.cantidad}x ${nombreItem(i)}${i.adiciones.map((a) => ` + ${a.cantidad > 1 ? a.cantidad + " " : ""}${etiquetaAdicion(a.id)}`).join("")}${i.salsas ? ` — ${i.salsas}` : ""}`)
+    .join("\n");
   const notas = cortar(String(body?.notas || "").replace(/\s+/g, " ").trim(), 120);
   const s = {
     codigo: ++contador,
@@ -3002,7 +3009,6 @@ function crearSeparado(body, ip) {
     ip,
     items,
     lista,
-    salsas,
     notas,
     total: subtotal,
     ts: ahora(),
@@ -3017,7 +3023,7 @@ function crearSeparado(body, ip) {
   const cuando = llegaEn === 0 ? "YA MISMO (viene en camino)" : `en ${llegaEn} min (${fmtHoraTs(s.llegada)})`;
   const cocinar = llegaEn <= MIN_PREPARACION ? "🔥 Empieza YA" : `🔥 Empieza a las ${fmtHoraTs(horaDeCocinar(s))} (la luz se prende sola)`;
   avisarEquipo(
-    `🧾 SEPARADO WEB #${s.codigo} — ${s.nombre}\n${s.lista}${s.salsas ? `\n🥫 Salsas: ${s.salsas}` : ""}${s.notas ? `\n📝 ${s.notas}` : ""}\nTOTAL: ${pesos(s.total)} (paga al recoger)\n🚶 Llega ${cuando}\n${cocinar}\n📱 wa.me/${tel}\n\nCuando esté listo: /listo ${s.codigo}`,
+    `🧾 SEPARADO WEB #${s.codigo} — ${s.nombre}\n${s.lista}\n🥫 Salsas: todas, salvo lo que diga cada una${s.notas ? `\n📝 ${s.notas}` : ""}\nTOTAL: ${pesos(s.total)} (paga al recoger)\n🚶 Llega ${cuando}\n${cocinar}\n📱 wa.me/${tel}\n\nCuando esté listo: /listo ${s.codigo}`,
     EQUIPO,
     botonesSeparado(s)
   ).catch((e) => console.error("Aviso de separado:", e.message));
