@@ -53,6 +53,18 @@ Placa sencilla (ESP32 normal, una sola luz): `esp32/luz_pedidos/luz_pedidos.ino`
 
 Lo que se guarda aquí manda sobre `menu.js` y queda en el disco (Volume).
 
+## 📊 Control de ventas
+
+**papayanpopayan.com/ventas** (también desde el botón 📊 de /admin). Pide la clave cada vez, como /admin.
+
+- **👑 Dueño:** hoy, ayer, 7 días, este mes, mes pasado o las fechas que quiera, y **⬇️ Descargar para Excel**.
+- **⚙️ Administrador:** solo **hoy**, para el cuadre de caja.
+- Total vendido, pedidos, promedio por pedido y comparación con el periodo anterior (si es hoy, contra ayer a la misma hora).
+- **Cuadre de caja:** efectivo, transferencia, por cobrar y cancelados (los cancelados no suman).
+- Por canal (página, caja, WhatsApp, domicilio), **lo más vendido** (con sabores y adiciones), ventas por día y **horas pico**.
+- Cada pedido queda anotado en el disco (`ventas.jsonl` en el Volume) al crearse y se actualiza si lo cancelan o lo entregan. No se borra aunque se borre la memoria del bot.
+- Para que el cuadre cuadre, en la caja se marca **💵 Pagó efectivo / 📲 Pagó transf.** y, al entregar un pedido sin pagar, **🤝 Recogió · 💵** o **🤝 Recogió · 📲**. Los pagos con pantallazo confirmados cuentan solos como transferencia.
+
 ## Pantalla de cocina (cola en orden + pedidos de caja + pagos)
 
 **papayanpopayan.com/cocina** → pide la clave de cocina una vez por celular (`COCINA_CLAVE`, se puede cambiar en /admin).

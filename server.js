@@ -1897,6 +1897,7 @@ async function confirmarPedido(c) {
     actualizado: ahora(),
     comprobante: anterior ? anterior.comprobante : Boolean(c.comprobantePrevio),
     pagoVerificado: anterior ? anterior.pagoVerificado && anterior.total === total : false,
+    idVenta: anterior ? anterior.idVenta : undefined, // si cambió el pedido, es la misma venta
   };
   if (anterior) devolverInventario(anterior); // cambió el pedido: se devuelve lo anterior y se descuenta lo nuevo
   venderInventario(c.pedido);
@@ -3312,6 +3313,7 @@ function crearPedidoCaja(body) {
     llegada: ahora() + MIN_PREPARACION * MIN, // está ahí esperando: se cocina ya
     origen: "caja",
     pago: ["ok", "al_recoger"].includes(body?.pago) ? body.pago : "al_recoger",
+    metodo: body?.pago === "ok" && ["efectivo", "transferencia"].includes(body?.metodo) ? body.metodo : "",
     estado: "nuevo",
     vistoLuz: false,
     alertado: true, // no se avisa "no lo recogió": está en el local
@@ -3675,6 +3677,11 @@ let ultimoGuardado = "";
 
 function guardarEstado() {
   try {
+    revisarVentas();
+  } catch (e) {
+    console.error("Ventas:", e.message);
+  }
+  try {
     const json = JSON.stringify({
       version: 1,
       guardado: ahora(),
@@ -3704,6 +3711,154 @@ function guardarEstado() {
   } catch (e) {
     console.error("No pude guardar el estado:", e.message);
   }
+}
+
+// ---------------------------------------------------------------------------
+// CONTROL DE VENTAS
+// Cada pedido (página, caja, WhatsApp) queda anotado en ventas.jsonl (una línea por cambio, la última manda).
+// Se anota al crearse y se actualiza si lo cancelan, lo entregan o cambia cómo pagó. Nunca se borra.
+// ---------------------------------------------------------------------------
+const ARCHIVO_VENTAS = path.join(CARPETA_DATOS, "ventas.jsonl");
+const ventas = new Map(); // id → registro
+const HORA_BOGOTA = -5 * 60 * MIN;
+const fechaBogota = (ts) => new Date(ts + HORA_BOGOTA).toISOString().slice(0, 10);
+const horaBogota = (ts) => new Date(ts + HORA_BOGOTA).getUTCHours();
+
+function cargarVentas() {
+  try {
+    if (!fs.existsSync(ARCHIVO_VENTAS)) return;
+    for (const linea of fs.readFileSync(ARCHIVO_VENTAS, "utf8").split("\n")) {
+      if (!linea.trim()) continue;
+      try {
+        const v = JSON.parse(linea);
+        if (v && v.id) ventas.set(v.id, { ...(ventas.get(v.id) || {}), ...v });
+      } catch (_) {} // una línea cortada (se cayó a mitad) no daña las demás
+    }
+    console.log(`Ventas: ${ventas.size} pedido(s) en el historial`);
+  } catch (e) {
+    console.error("No pude leer las ventas:", e.message);
+  }
+}
+
+// Lo que cuenta de un pedido para las ventas
+function fotoVenta(p, origen) {
+  const lineas = [];
+  for (const i of p.items || []) {
+    const prod = PRODUCTOS[i.id];
+    if (!prod) continue;
+    const sabor = i.nota && saboresDe(i.id).includes(i.nota) ? ` (${i.nota})` : "";
+    lineas.push([prod.nombre + sabor, i.cantidad, Number(prod.precio) || 0]);
+    for (const a of i.adiciones || []) if (PRODUCTOS[a.id]) lineas.push(["+ " + etiquetaAdicion(a.id), a.cantidad * i.cantidad, Number(PRODUCTOS[a.id].precio) || 0]);
+  }
+  const estado = p.estado === "cancelado" ? "cancelado" : ["entregado", "en_camino"].includes(p.estado) ? "entregado" : "pendiente";
+  // Cómo pagó: transferencia (Bre-B / Nequi) o efectivo. "" = no se sabe todavía
+  let metodo = p.metodo || "";
+  if (!metodo && origen === "whatsapp") metodo = p.pago === "nequi" ? "transferencia" : p.pago === "efectivo" ? "efectivo" : "";
+  if (!metodo && p.pago === "ok" && p.comprobantes) metodo = "transferencia";
+  return {
+    id: p.idVenta,
+    ts: p.ts,
+    codigo: p.codigo,
+    origen,
+    entrega: p.entrega === "domicilio" ? "domicilio" : "recoger",
+    lineas,
+    domicilio: Number(p.domicilio) || 0,
+    total: Number(p.total) || 0,
+    estado,
+    metodo,
+    pagado: origen === "whatsapp" ? estado === "entregado" || Boolean(p.pagoVerificado) : p.pago === "ok" || estado === "entregado",
+  };
+}
+
+function anotarVenta(p, origen) {
+  if (!p || !p.ts) return;
+  if (!p.idVenta) p.idVenta = crypto.randomBytes(6).toString("hex");
+  const nuevo = fotoVenta(p, origen);
+  const viejo = ventas.get(nuevo.id);
+  if (viejo && JSON.stringify(viejo) === JSON.stringify({ ...viejo, ...nuevo })) return;
+  ventas.set(nuevo.id, { ...(viejo || {}), ...nuevo });
+  try {
+    fs.mkdirSync(CARPETA_DATOS, { recursive: true });
+    fs.appendFileSync(ARCHIVO_VENTAS, JSON.stringify(nuevo) + "\n");
+  } catch (e) {
+    console.error("No pude anotar la venta:", e.message);
+  }
+}
+
+// Repasa los pedidos vivos y anota lo que cambió (corre con cada guardado)
+function revisarVentas() {
+  for (const s of separados) anotarVenta(s, s.origen === "caja" ? "caja" : "web");
+  for (const c of clientes.values()) if (c.pedido) anotarVenta(c.pedido, "whatsapp");
+}
+
+// Resumen para la página de ventas. desde / hasta: "AAAA-MM-DD" (hora de Colombia), ambos incluidos
+function resumenVentas(desde, hasta) {
+  const dentro = (v) => { const f = fechaBogota(v.ts); return f >= desde && f <= hasta; };
+  const todas = [...ventas.values()].filter(dentro).sort((a, b) => a.ts - b.ts);
+  const validas = todas.filter((v) => v.estado !== "cancelado");
+  const canceladas = todas.filter((v) => v.estado === "cancelado");
+  const suma = (l) => l.reduce((t, v) => t + v.total, 0);
+  const grupo = (l, clave) => {
+    const g = {};
+    for (const v of l) { const k = clave(v); (g[k] ||= { pedidos: 0, plata: 0 }); g[k].pedidos++; g[k].plata += v.total; }
+    return g;
+  };
+  const productos = {};
+  let unidades = 0;
+  for (const v of validas)
+    for (const [nombre, cant, precio] of v.lineas) {
+      (productos[nombre] ||= { nombre, unidades: 0, plata: 0 });
+      productos[nombre].unidades += cant;
+      productos[nombre].plata += cant * precio;
+      if (!nombre.startsWith("+ ")) unidades += cant;
+    }
+  const porHora = Array.from({ length: 24 }, (_, h) => ({ hora: h, pedidos: 0, plata: 0 }));
+  for (const v of validas) { const h = porHora[horaBogota(v.ts)]; h.pedidos++; h.plata += v.total; }
+  const porDia = [];
+  for (let d = new Date(desde + "T12:00:00Z"); fechaBogota(d.getTime() - HORA_BOGOTA) <= hasta && porDia.length < 400; d = new Date(d.getTime() + 24 * 60 * MIN)) {
+    const f = d.toISOString().slice(0, 10);
+    const l = validas.filter((v) => fechaBogota(v.ts) === f);
+    porDia.push({ fecha: f, pedidos: l.length, plata: suma(l) });
+  }
+  // Mismo número de días justo antes, para comparar
+  const dias = porDia.length || 1;
+  const antesHasta = new Date(new Date(desde + "T12:00:00Z").getTime() - 24 * 60 * MIN).toISOString().slice(0, 10);
+  const antesDesde = new Date(new Date(desde + "T12:00:00Z").getTime() - dias * 24 * 60 * MIN).toISOString().slice(0, 10);
+  // Si el periodo incluye hoy (que no ha terminado), se compara hasta esta misma hora
+  const enCurso = hasta >= fechaBogota(ahora());
+  const corte = enCurso ? ahora() - dias * 24 * 60 * MIN : Infinity;
+  const anteriores = [...ventas.values()].filter((v) => { const f = fechaBogota(v.ts); return f >= antesDesde && f <= antesHasta && v.ts <= corte && v.estado !== "cancelado"; });
+  return {
+    desde,
+    hasta,
+    plata: suma(validas),
+    pedidos: validas.length,
+    unidades,
+    promedio: validas.length ? Math.round(suma(validas) / validas.length) : 0,
+    domicilios: validas.reduce((t, v) => t + v.domicilio, 0),
+    pendientes: validas.filter((v) => v.estado === "pendiente").length,
+    sinPagar: validas.filter((v) => !v.pagado).reduce((t, v) => t + v.total, 0),
+    canceladas: { pedidos: canceladas.length, plata: suma(canceladas) },
+    anterior: { desde: antesDesde, hasta: antesHasta, plata: suma(anteriores), pedidos: anteriores.length, aEstaHora: enCurso },
+    porCanal: grupo(validas, (v) => (v.origen === "whatsapp" && v.entrega === "domicilio" ? "domicilio" : v.origen)),
+    porMetodo: grupo(validas, (v) => v.metodo || "sin_dato"),
+    productos: Object.values(productos).sort((a, b) => b.unidades - a.unidades || b.plata - a.plata),
+    porHora,
+    porDia,
+    lista: todas.slice(-400).reverse().map((v) => ({ codigo: v.codigo, hora: v.ts, origen: v.origen, entrega: v.entrega, total: v.total, estado: v.estado, metodo: v.metodo, pagado: v.pagado, detalle: v.lineas.map(([n, c]) => `${c}x ${n}`).join(", ") })),
+  };
+}
+
+function csvVentas(desde, hasta) {
+  const q = (t) => `"${String(t).replace(/"/g, '""')}"`;
+  const filas = [["fecha", "hora", "pedido", "canal", "entrega", "estado", "pago", "domicilio", "total", "detalle"].join(",")];
+  for (const v of [...ventas.values()].sort((a, b) => a.ts - b.ts)) {
+    const f = fechaBogota(v.ts);
+    if (f < desde || f > hasta) continue;
+    const hora = new Date(v.ts + HORA_BOGOTA).toISOString().slice(11, 16);
+    filas.push([f, hora, v.codigo, v.origen, v.entrega, v.estado, v.metodo || "", v.domicilio, v.total, q(v.lineas.map(([n, c]) => `${c}x ${n}`).join(", "))].join(","));
+  }
+  return "﻿" + filas.join("\n"); // el BOM hace que Excel lea bien las tildes
 }
 
 function cargarEstado() {
@@ -3745,6 +3900,7 @@ function cargarEstado() {
 }
 
 cargarEstado();
+cargarVentas();
 aplicarAjustes();
 recalcularOpciones();
 const relojGuardado = setInterval(guardarEstado, 5 * 1000);
@@ -3835,6 +3991,7 @@ app.get(["/", "/index.html"], (_req, res) => {
 });
 // Enlaces fáciles: /cocina (cocina y caja) y /admin (ajustes)
 app.get(["/cocina", "/caja"], (_req, res) => res.sendFile(path.join(CARPETA_WEB, "cocina.html")));
+app.get("/ventas", (_req, res) => res.sendFile(path.join(CARPETA_WEB, "ventas.html")));
 app.get(["/admin", "/ajustes"], (_req, res) => res.sendFile(path.join(CARPETA_WEB, "ajustes.html")));
 app.use(express.static(CARPETA_WEB, { maxAge: "5m" }));
 
@@ -3874,6 +4031,31 @@ app.get("/api/cocina", (req, res) => {
   res.json({ luz: estadoLuz(), cola, separados: cola.filter((x) => x.origen !== "whatsapp"), nombrePago: NOMBRE_PAGO });
 });
 // ⚙️ Ajustes generales (clave de administrador)
+// ---------- Control de ventas ----------
+// El dueño ve cualquier fecha; el administrador solo el día de hoy (para el cuadre de caja)
+function rangoVentas(req, rol) {
+  const hoy = fechaBogota(ahora());
+  const fecha = (t) => (/^\d{4}-\d{2}-\d{2}$/.test(String(t || "")) ? String(t) : "");
+  if (rol !== "super") return { desde: hoy, hasta: hoy };
+  let desde = fecha(req.query.desde) || hoy, hasta = fecha(req.query.hasta) || desde;
+  if (hasta < desde) [desde, hasta] = [hasta, desde];
+  return { desde, hasta };
+}
+app.get("/api/ventas", (req, res) => {
+  const rol = rolAdmin(req);
+  if (!rol) return res.status(401).json({ error: "Clave incorrecta" });
+  const { desde, hasta } = rangoVentas(req, rol);
+  res.json({ rol, hoy: fechaBogota(ahora()), ...resumenVentas(desde, hasta) });
+});
+app.get("/api/ventas.csv", (req, res) => {
+  const rol = rolAdmin(req);
+  if (!rol) return res.status(401).send("Clave incorrecta");
+  const { desde, hasta } = rangoVentas(req, rol);
+  res.setHeader("Content-Type", "text/csv; charset=utf-8");
+  res.setHeader("Content-Disposition", `attachment; filename="ventas-papayan-${desde}${hasta !== desde ? "-a-" + hasta : ""}.csv"`);
+  res.send(csvVentas(desde, hasta));
+});
+
 app.get("/api/ajustes", (req, res) => {
   if (!CLAVE_ADMIN && !CLAVE_SUPER) return res.status(503).json({ error: "Falta ADMIN_CLAVE en Railway." });
   const rol = rolAdmin(req);
@@ -3921,13 +4103,22 @@ app.get("/api/cocina/comprobante/:codigo", (req, res) => {
 app.post("/api/cocina/:codigo/:accion", async (req, res) => {
   if (!claveOk(req, CLAVE_COCINA_WEB)) return res.status(401).json({ error: "Clave incorrecta" });
   const codigo = String(Number(req.params.codigo));
-  const accion = req.params.accion;
+  let accion = req.params.accion;
   const s = separadoPorCodigo(codigo);
   if (s && ["pagook", "pagomal"].includes(accion)) {
     s.pago = accion === "pagook" ? "ok" : "rechazado";
+    s.metodo = accion === "pagook" ? "transferencia" : "";
     s.actualizado = ahora();
     guardarEstado();
     return res.json({ ok: true, mensaje: accion === "pagook" ? `✅ Pago del #${codigo} confirmado.` : `❌ El #${codigo} paga al recoger.` });
+  }
+  // "Ya pagó" / "Lo recogió" diciendo cómo pagó (para el cuadre de caja)
+  const [base, metodo] = accion.split("_");
+  if (s && ["efectivo", "transferencia"].includes(metodo) && ["cobrado", "entregado"].includes(base)) {
+    s.metodo = metodo;
+    s.pago = "ok";
+    if (base === "cobrado") { s.actualizado = ahora(); guardarEstado(); return res.json({ ok: true }); }
+    accion = "entregado";
   }
   if (s && accion === "cobrado") {
     s.pago = "ok";

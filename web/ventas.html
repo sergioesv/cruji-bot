@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Ventas · Papayán</title>
+<style>
+  :root { --sup:#222; --barra:#ff7a1a; --barra-hover:#ffa25c; --suave:#9a9a9a; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:#141414; color:#f1f1f1; }
+  header { padding:12px 14px; display:flex; align-items:center; gap:12px; background:#0b0b0b; position:sticky; top:0; z-index:5; border-bottom:1px solid #2a2a2a; }
+  header h1 { font-size:1.1rem; margin:0; flex:1; }
+  header a { color:#9fc0ff; text-decoration:none; font-weight:700; }
+  main { padding:12px 12px 40px; max-width:720px; margin:0 auto; }
+  section { background:var(--sup); border-radius:14px; padding:14px; margin-bottom:12px; }
+  h2 { margin:0 0 10px; font-size:1rem; }
+  .ayuda { color:var(--suave); font-size:.85rem; margin:0 0 10px; line-height:1.4; }
+  .b { border:none; border-radius:10px; padding:10px 14px; font-weight:800; cursor:pointer; font-size:.92rem; }
+  .b-gris { background:#333; color:#fff; } .b-verde { background:#51cf66; color:#000; }
+  .periodos { display:flex; gap:6px; flex-wrap:wrap; }
+  .periodos button { border:1px solid #444; background:#1a1a1a; color:#ddd; border-radius:999px; padding:8px 12px; font-weight:700; cursor:pointer; }
+  .periodos button.sel { background:#3a2412; border-color:var(--barra); color:#ffd0ad; }
+  .fechas { display:flex; gap:8px; align-items:center; margin-top:10px; flex-wrap:wrap; }
+  .fechas input { padding:8px; border-radius:8px; border:1px solid #3a3a3a; background:#111; color:#fff; font-size:.95rem; color-scheme:dark; }
+  .heroe .plata { font-size:2.4rem; font-weight:900; letter-spacing:-.02em; }
+  .heroe .sub { color:#cfcfcf; margin-top:2px; }
+  .heroe .comp { margin-top:8px; font-size:.9rem; color:var(--suave); }
+  .heroe .comp b.sube { color:#69db7c; } .heroe .comp b.baja { color:#ff8a8a; }
+  .avisos { margin-top:10px; display:grid; gap:6px; }
+  .aviso { background:#3a2e12; color:#ffe08a; border-radius:10px; padding:8px 10px; font-size:.88rem; }
+  .tiles { display:grid; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:8px; }
+  .tile { background:#1a1a1a; border-radius:12px; padding:10px 12px; }
+  .tile .n { font-size:1.3rem; font-weight:900; margin-top:2px; }
+  .tile .t { color:var(--suave); font-size:.82rem; }
+  /* Barras horizontales (canal, productos): un solo color, texto en tinta normal */
+  .fila { display:grid; grid-template-columns:minmax(110px, 38%) 1fr auto; gap:10px; align-items:center; padding:6px 0; font-size:.9rem; }
+  .fila .nom { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .fila .pista { height:12px; background:#2c2c2c; border-radius:4px; overflow:hidden; }
+  .fila .lleno { height:100%; background:var(--barra); border-radius:0 4px 4px 0; min-width:2px; }
+  .fila .val { text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .fila .val small { color:var(--suave); display:block; font-size:.75rem; }
+  /* Barras verticales (por hora / por día) */
+  .grafica { position:relative; }
+  .columnas { display:flex; align-items:flex-end; gap:2px; height:150px; border-bottom:1px solid #444; }
+  .col { flex:1; height:100%; display:flex; align-items:flex-end; cursor:pointer; }
+  .col .barra { width:100%; background:var(--barra); border-radius:4px 4px 0 0; min-height:0; }
+  .col:hover .barra, .col.activa .barra { background:var(--barra-hover); }
+  .col .barra.cero { background:transparent; }
+  .ejes { display:flex; gap:2px; margin-top:4px; }
+  .ejes span { flex:1; min-width:0; text-align:center; font-size:.7rem; color:var(--suave); white-space:nowrap; overflow:visible; display:flex; justify-content:center; }
+  .tip { position:absolute; top:-6px; transform:translate(-50%, -100%); background:#f1f1f1; color:#111; border-radius:8px; padding:6px 9px; font-size:.8rem; font-weight:700; pointer-events:none; white-space:nowrap; box-shadow:0 4px 14px #0008; }
+  .tip small { display:block; font-weight:500; color:#444; }
+  table { width:100%; border-collapse:collapse; font-size:.85rem; }
+  th { text-align:left; color:var(--suave); font-weight:600; padding:6px 4px; border-bottom:1px solid #333; }
+  td { padding:7px 4px; border-bottom:1px solid #2c2c2c; vertical-align:top; }
+  td.num { text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }
+  tr.cancelado td { color:#777; text-decoration:line-through; }
+  td .det { color:var(--suave); font-size:.78rem; }
+  .vacio { text-align:center; color:#aaa; padding:30px 10px; }
+  .login { max-width:360px; margin:40px auto; background:#222; border-radius:16px; padding:20px; text-align:center; }
+  .login-titulo { font-size:1.3rem; font-weight:900; margin-bottom:6px; }
+  .login input { width:100%; box-sizing:border-box; margin-top:6px; padding:11px; border-radius:10px; border:1px solid #3a3a3a; background:#111; color:#fff; font-size:1rem; }
+  .login-error { color:#ff8a8a; font-weight:700; }
+  .mas { background:none; border:none; color:#9fc0ff; font-weight:700; cursor:pointer; padding:8px 0 0; }
+  .oculto { display:none !important; }
+</style>
+</head>
+<body>
+<header><h1>📊 Ventas</h1><a href="/admin" id="irAdmin">⚙️ Admin</a><a href="/cocina">🍳 Cocina</a><button id="salir" class="b b-gris oculto">🔒 Salir</button></header>
+<main id="app"><div class="vacio">Cargando…</div></main>
+<main id="vista" class="oculto">
+  <section id="secPeriodo">
+    <div class="periodos" id="periodos"></div>
+    <div class="fechas oculto" id="fechas">
+      <input type="date" id="fDesde"> <span>a</span> <input type="date" id="fHasta">
+      <button class="b b-gris" id="fVer">Ver</button>
+    </div>
+    <p class="ayuda oculto" id="soloHoy" style="margin:0">Como administrador ves las ventas de <b>hoy</b> para el cuadre de caja. El historial completo lo ve el dueño.</p>
+  </section>
+
+  <section class="heroe">
+    <div class="ayuda" id="tituloPeriodo" style="margin:0"></div>
+    <div class="plata" id="hPlata"></div>
+    <div class="sub" id="hSub"></div>
+    <div class="comp" id="hComp"></div>
+    <div class="avisos" id="avisos"></div>
+  </section>
+
+  <section>
+    <h2>💰 Cuadre de caja</h2>
+    <div class="tiles" id="cuadre"></div>
+  </section>
+
+  <section>
+    <h2>📍 Por dónde llegan</h2>
+    <div id="canales"></div>
+  </section>
+
+  <section>
+    <h2>🔥 Lo más vendido</h2>
+    <div id="productos"></div>
+    <button class="mas oculto" id="verTodos">Ver todo</button>
+  </section>
+
+  <section id="secDias" class="oculto">
+    <h2>📅 Ventas por día</h2>
+    <div class="grafica" id="gDias"></div>
+  </section>
+
+  <section>
+    <h2>🕒 Horas pico</h2>
+    <p class="ayuda">Plata vendida en cada hora. Toca una barra para ver el detalle.</p>
+    <div class="grafica" id="gHoras"></div>
+  </section>
+
+  <section>
+    <h2>🧾 Pedidos</h2>
+    <div id="pedidos"></div>
+    <div class="fechas"><a class="b b-gris" id="csv" style="text-decoration:none">⬇️ Descargar para Excel</a></div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+const pesos = (n) => "$" + Math.round(n || 0).toLocaleString("es-CO");
+// La clave no se guarda: llega en la dirección o desde Ajustes (una sola vez) y se olvida al salir
+let clave = new URLSearchParams(location.search).get("clave") || sessionStorage.getItem("pasoClave") || "";
+sessionStorage.removeItem("pasoClave");
+let datos = null, periodo = "hoy", desde = "", hasta = "", todos = false, cuantosPedidos = 30;
+
+const CANALES = { web: "🌐 Página", caja: "🧾 Caja", whatsapp: "💬 WhatsApp (recoger)", domicilio: "🛵 Domicilio" };
+const METODOS = { efectivo: "💵 Efectivo", transferencia: "📲 Transferencia", sin_dato: "❔ Por cobrar / sin dato" };
+const ESTADOS = { entregado: "✅", pendiente: "⏳", cancelado: "❌" };
+
+// Fechas en hora de Colombia
+const fecha = (d) => new Date(d.getTime() - 5 * 3600e3).toISOString().slice(0, 10);
+const masDias = (f, n) => fecha(new Date(new Date(f + "T17:00:00Z").getTime() + n * 864e5));
+function rango(p, hoy) {
+  const mes = hoy.slice(0, 8);
+  if (p === "hoy") return [hoy, hoy];
+  if (p === "ayer") return [masDias(hoy, -1), masDias(hoy, -1)];
+  if (p === "7") return [masDias(hoy, -6), hoy];
+  if (p === "mes") return [mes + "01", hoy];
+  if (p === "mesPasado") { const fin = masDias(mes + "01", -1); return [fin.slice(0, 8) + "01", fin]; }
+  return [desde, hasta];
+}
+const PERIODOS = [["hoy", "Hoy"], ["ayer", "Ayer"], ["7", "7 días"], ["mes", "Este mes"], ["mesPasado", "Mes pasado"], ["otro", "📅 Elegir"]];
+const fmtFecha = (f) => new Date(f + "T17:00:00Z").toLocaleDateString("es-CO", { weekday: "short", day: "numeric", month: "short", timeZone: "America/Bogota" });
+
+function pintarPeriodos() {
+  const cont = $("periodos"); cont.innerHTML = "";
+  for (const [k, t] of PERIODOS) {
+    const b = el("button", k === periodo ? "sel" : "", t);
+    b.onclick = () => {
+      periodo = k;
+      $("fechas").classList.toggle("oculto", k !== "otro");
+      if (k === "otro") { $("fDesde").value = desde; $("fHasta").value = hasta; pintarPeriodos(); return; }
+      [desde, hasta] = rango(k, datos.hoy); cuantosPedidos = 30; cargar();
+    };
+    cont.appendChild(b);
+  }
+}
+$("fVer").onclick = () => { if (!$("fDesde").value) return; desde = $("fDesde").value; hasta = $("fHasta").value || desde; cargar(); };
+
+// Fila con barra horizontal: nombre · barra · valor
+function fila(nombre, parte, maximo, valor, nota) {
+  const f = el("div", "fila");
+  f.appendChild(el("div", "nom", nombre)).title = nombre;
+  const pista = el("div", "pista"), lleno = el("div", "lleno");
+  lleno.style.width = maximo ? (100 * parte / maximo).toFixed(1) + "%" : "0";
+  pista.appendChild(lleno);
+  const v = el("div", "val", valor);
+  if (nota) v.appendChild(el("small", null, nota));
+  f.append(pista, v);
+  return f;
+}
+
+// Columnas verticales con tooltip al pasar / tocar
+function columnas(cont, puntos, etiqueta, tip) {
+  cont.innerHTML = "";
+  const max = Math.max(1, ...puntos.map((p) => p.plata));
+  const cols = el("div", "columnas"), ejes = el("div", "ejes");
+  const cada = Math.ceil(puntos.length / (cont.offsetWidth < 500 ? 8 : 12)); // no amontonar las etiquetas
+  let caja = null;
+  const mostrar = (p, c) => {
+    for (const x of cols.children) x.classList.toggle("activa", x === c);
+    caja?.remove(); caja = el("div", "tip", pesos(p.plata)); caja.appendChild(el("small", null, tip(p)));
+    caja.style.left = (c.offsetLeft + c.offsetWidth / 2) + "px"; caja.style.top = (cols.offsetTop + 150 - 150 * p.plata / max - 6) + "px";
+    cont.appendChild(caja);
+  };
+  puntos.forEach((p, i) => {
+    const c = el("div", "col"), b = el("div", "barra" + (p.plata ? "" : " cero"));
+    b.style.height = (100 * p.plata / max) + "%";
+    c.appendChild(b); c.setAttribute("aria-label", `${tip(p)}: ${pesos(p.plata)}`);
+    c.onmouseenter = c.onclick = () => mostrar(p, c);
+    cols.appendChild(c);
+    ejes.appendChild(el("span", null, i % cada === 0 ? etiqueta(p) : ""));
+  });
+  cols.onmouseleave = () => { caja?.remove(); for (const x of cols.children) x.classList.remove("activa"); };
+  cont.append(cols, ejes);
+}
+
+const hora12 = (h) => `${h % 12 || 12}${h < 12 ? "am" : "pm"}`;
+
+function pintar() {
+  const d = datos, esSuper = d.rol === "super";
+  $("periodos").classList.toggle("oculto", !esSuper);
+  $("soloHoy").classList.toggle("oculto", esSuper);
+  if (esSuper) pintarPeriodos();
+  $("tituloPeriodo").textContent = d.desde === d.hasta ? (d.desde === d.hoy ? "Hoy · " : "") + fmtFecha(d.desde) : `${fmtFecha(d.desde)} – ${fmtFecha(d.hasta)}`;
+  $("hPlata").textContent = pesos(d.plata);
+  $("hSub").textContent = `${d.pedidos} pedido${d.pedidos === 1 ? "" : "s"} · ${d.unidades} producto${d.unidades === 1 ? "" : "s"} · promedio ${pesos(d.promedio)}`;
+  const a = d.anterior, comp = $("hComp"); comp.innerHTML = "";
+  if (a.plata) {
+    const cambio = Math.round(100 * (d.plata - a.plata) / a.plata);
+    const b = el("b", cambio >= 0 ? "sube" : "baja", `${cambio >= 0 ? "▲" : "▼"} ${Math.abs(cambio)}%`);
+    const contra = d.desde === d.hasta ? (a.desde === masDias(d.hoy, -1) ? "ayer" : fmtFecha(a.desde)) : `los ${d.porDia.length} días anteriores`;
+    comp.append(b, ` frente a ${contra}${a.aEstaHora ? " a esta misma hora" : ""} (${pesos(a.plata)})`);
+  }
+  const av = $("avisos"); av.innerHTML = "";
+  if (d.pendientes) av.appendChild(el("div", "aviso", `⏳ ${d.pendientes} pedido(s) todavía en la cola (sin marcar entregado). Ya cuentan en la venta.`));
+  if (d.sinPagar) av.appendChild(el("div", "aviso", `💵 ${pesos(d.sinPagar)} todavía por cobrar.`));
+
+  const cuadre = $("cuadre"); cuadre.innerHTML = "";
+  const tile = (t, n, extra) => { const x = el("div", "tile"); x.append(el("div", "t", t), el("div", "n", n)); if (extra) x.appendChild(el("div", "t", extra)); cuadre.appendChild(x); };
+  for (const k of ["efectivo", "transferencia", "sin_dato"]) {
+    const g = d.porMetodo[k];
+    if (g || k !== "sin_dato") tile(METODOS[k], pesos(g?.plata), `${g?.pedidos || 0} pedido(s)`);
+  }
+  if (d.domicilios) tile("🛵 Cobrado en domicilios", pesos(d.domicilios), "va en el total");
+  tile("❌ Cancelados", pesos(d.canceladas.plata), `${d.canceladas.pedidos} pedido(s) · no cuentan`);
+
+  const canales = $("canales"); canales.innerHTML = "";
+  const listaCanales = Object.entries(d.porCanal).sort((x, y) => y[1].plata - x[1].plata);
+  if (!listaCanales.length) canales.appendChild(el("p", "ayuda", "Todavía no hay ventas en estas fechas."));
+  for (const [k, g] of listaCanales) canales.appendChild(fila(CANALES[k] || k, g.plata, d.plata, pesos(g.plata), `${g.pedidos} pedido(s) · ${Math.round(100 * g.plata / (d.plata || 1))}%`));
+
+  pintarProductos();
+  $("secDias").classList.toggle("oculto", d.porDia.length < 2);
+  if (d.porDia.length > 1) columnas($("gDias"), d.porDia, (p) => String(Number(p.fecha.slice(8))), (p) => `${fmtFecha(p.fecha)} · ${p.pedidos} pedido(s)`);
+  // Horas: solo de la primera a la última con ventas (mínimo 10 a. m. – 11 p. m.)
+  const conVenta = d.porHora.filter((h) => h.plata).map((h) => h.hora);
+  const ini = Math.min(10, ...conVenta), fin = Math.max(22, ...conVenta);
+  columnas($("gHoras"), d.porHora.slice(ini, fin + 1), (p) => hora12(p.hora), (p) => `${hora12(p.hora)}–${hora12((p.hora + 1) % 24)} · ${p.pedidos} pedido(s)`);
+
+  const ped = $("pedidos"); ped.innerHTML = "";
+  if (!d.lista.length) ped.appendChild(el("p", "ayuda", "Sin pedidos."));
+  else {
+    const t = el("table"); t.innerHTML = "<thead><tr><th>Hora</th><th>Pedido</th><th>Pago</th><th class='num'>Total</th></tr></thead>";
+    const tb = el("tbody");
+    for (const v of d.lista.slice(0, cuantosPedidos)) {
+      const tr = el("tr", v.estado === "cancelado" ? "cancelado" : "");
+      const h = new Date(v.hora);
+      tr.appendChild(el("td", null, (d.desde !== d.hasta ? h.toLocaleDateString("es-CO", { day: "numeric", month: "short", timeZone: "America/Bogota" }) + " " : "") + h.toLocaleTimeString("es-CO", { hour: "numeric", minute: "2-digit", timeZone: "America/Bogota" })));
+      const c = el("td"); c.append(`${ESTADOS[v.estado] || ""} #${v.codigo} ${CANALES[v.origen === "whatsapp" && v.entrega === "domicilio" ? "domicilio" : v.origen] || v.origen}`); c.appendChild(el("div", "det", v.detalle)); tr.appendChild(c);
+      const pago = v.estado === "cancelado" ? "—" : v.metodo ? METODOS[v.metodo].split(" ")[0] : v.pagado ? "✅" : "por cobrar";
+      tr.appendChild(el("td", null, pago)).title = METODOS[v.metodo] || "";
+      tr.appendChild(el("td", "num", pesos(v.total)));
+      tb.appendChild(tr);
+    }
+    t.appendChild(tb); ped.appendChild(t);
+    if (d.lista.length > cuantosPedidos) {
+      const m = el("button", "mas", `Ver más pedidos (${d.lista.length - cuantosPedidos} más)`);
+      m.onclick = () => { cuantosPedidos += 50; pintar(); };
+      ped.appendChild(m);
+    }
+  }
+  $("csv").href = `/api/ventas.csv?clave=${encodeURIComponent(clave)}&desde=${d.desde}&hasta=${d.hasta}`;
+}
+
+function pintarProductos() {
+  const cont = $("productos"); cont.innerHTML = "";
+  const lista = datos.productos;
+  if (!lista.length) cont.appendChild(el("p", "ayuda", "Todavía no hay ventas en estas fechas."));
+  const max = Math.max(1, ...lista.map((p) => p.unidades));
+  for (const p of todos ? lista : lista.slice(0, 10)) cont.appendChild(fila(p.nombre, p.unidades, max, `${p.unidades} und.`, pesos(p.plata)));
+  $("verTodos").classList.toggle("oculto", lista.length <= 10);
+  $("verTodos").textContent = todos ? "Ver menos" : `Ver todo (${lista.length})`;
+}
+$("verTodos").onclick = () => { todos = !todos; pintarProductos(); };
+
+async function cargar() {
+  if (!clave) return pedirClave("");
+  const r = await fetch(`/api/ventas?clave=${encodeURIComponent(clave)}${desde ? `&desde=${desde}&hasta=${hasta}` : ""}`);
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    if (r.status === 401) return pedirClave("Clave incorrecta. Intenta otra vez. (Si te equivocas muchas veces se bloquea 15 minutos.)");
+    $("app").innerHTML = ""; $("app").appendChild(el("div", "vacio", d.error || "No se pudo cargar.")); return;
+  }
+  if (location.search) history.replaceState(null, "", location.pathname); // que la clave no quede a la vista
+  datos = d; desde = d.desde; hasta = d.hasta;
+  $("app").classList.add("oculto"); $("vista").classList.remove("oculto"); $("salir").classList.remove("oculto");
+  pintar();
+}
+
+function pedirClave(error) {
+  clave = ""; datos = null;
+  $("vista").classList.add("oculto"); $("salir").classList.add("oculto");
+  const cont = $("app"); cont.classList.remove("oculto"); cont.innerHTML = "";
+  const f = el("form", "login");
+  f.append(el("div", "login-titulo", "📊 Ventas"), el("p", "ayuda", "Escribe tu clave de dueño o de administrador. Se pide cada vez que entras."));
+  const inp = el("input"); inp.type = "password"; inp.placeholder = "Clave"; inp.required = true; inp.autocomplete = "current-password";
+  const b = el("button", "b b-verde", "Entrar"); b.type = "submit"; b.style.width = "100%"; b.style.marginTop = "12px";
+  f.append(inp, b);
+  if (error) f.appendChild(el("p", "login-error", error));
+  f.onsubmit = (e) => { e.preventDefault(); clave = inp.value.trim(); cargar(); };
+  cont.appendChild(f); inp.focus();
+}
+
+$("salir").onclick = () => pedirClave("");
+$("irAdmin").onclick = () => { if (clave) sessionStorage.setItem("pasoClave", clave); };
+// Se cierra sola tras 10 minutos sin tocar nada; mientras está abierta y mira hoy, se actualiza cada minuto
+let ultimoUso = Date.now();
+for (const ev of ["click", "keydown", "touchstart", "scroll"]) document.addEventListener(ev, () => (ultimoUso = Date.now()), true);
+setInterval(() => {
+  if (!clave) return;
+  if (Date.now() - ultimoUso > 10 * 60 * 1000) return pedirClave("Se cerró por seguridad (10 minutos sin uso).");
+  if (datos && datos.hasta >= datos.hoy && !document.hidden) cargar();
+}, 60000);
+cargar();
+</script>
+</body>
+</html>

@@ -61,6 +61,9 @@
   .pie-caja { position:sticky; bottom:0; background:#0b0b0b; padding:12px; margin:16px -12px -12px; border-top:1px solid #2a2a2a; }
   .pie-caja label { display:flex; align-items:center; gap:8px; margin-bottom:10px; font-weight:700; }
   .pie-caja label input { width:auto; margin:0; transform:scale(1.4); }
+  .pagos-caja { display:flex; gap:6px; margin-bottom:10px; }
+  .pagos-caja button { flex:1; padding:10px 4px; border-radius:10px; border:1px solid #444; background:#1a1a1a; color:#ddd; font-weight:700; font-size:.85rem; cursor:pointer; }
+  .pagos-caja button.sel { background:#1f3d26; border-color:#51cf66; color:#bff5c9; }
   .enviar { width:100%; padding:16px; border:none; border-radius:12px; background:#ff6a00; color:#fff; font-size:1.1rem; font-weight:900; cursor:pointer; }
   .enviar:disabled { background:#3a3a3a; color:#888; }
   #toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#51cf66; color:#000; padding:12px 18px; border-radius:12px; font-weight:800; display:none; z-index:9; max-width:90%; }
@@ -110,7 +113,11 @@
   <input id="cNombre" placeholder="Nombre del cliente (opcional)" maxlength="30">
   <input id="cNotas" placeholder="Nota para cocina (opcional)" maxlength="120">
   <div class="pie-caja">
-    <label><input type="checkbox" id="cPagado"> Ya pagó</label>
+    <div class="pagos-caja" id="cPago">
+      <button type="button" data-p="" class="sel">⏳ Paga después</button>
+      <button type="button" data-p="efectivo">💵 Pagó efectivo</button>
+      <button type="button" data-p="transferencia">📲 Pagó transf.</button>
+    </div>
     <button class="enviar" id="cEnviar" disabled>Enviar a cocina</button>
   </div>
 </main>
@@ -153,6 +160,11 @@ function pestana(cual) {
 $("tCola").onclick = () => pestana("cola");
 $("tCaja").onclick = () => pestana("caja");
 $("tInv").onclick = () => pestana("inv");
+
+// Cómo pagó en caja (para el cuadre)
+let metodoCaja = "";
+function elegirPagoCaja(m) { metodoCaja = m; for (const b of $("cPago").children) b.classList.toggle("sel", b.dataset.p === m); }
+for (const b of $("cPago").children) b.onclick = () => elegirPagoCaja(b.dataset.p);
 
 // ---------- Cola ----------
 const fotosAbiertas = new Set();
@@ -202,9 +214,18 @@ function tarjeta(s, turno) {
     boton(s.entrega === "domicilio" ? "🛵 Salió" : "✅ Listo", "b-listo", () => accion(s.codigo, "salio"));
     boton("❌", "b-cancelar", () => accion(s.codigo, "cancelar", `¿Cancelar el #${s.codigo}? Se le avisa al cliente por WhatsApp.`));
   } else {
-    if (s.estado === "listo") boton("🤝 Lo recogió", "b-entregado", () => accion(s.codigo, "entregado"));
-    else boton("✅ Listo", "b-listo", () => accion(s.codigo, "listo"));
-    if (s.origen === "caja" && s.pago === "al_recoger") boton("💵 Ya pagó", "b-gris", () => accion(s.codigo, "cobrado"));
+    const debe = s.pago !== "ok" && s.pago !== "por_revisar";
+    if (s.estado === "listo") {
+      // Si no ha pagado, al entregar se dice cómo pagó (así cuadra la caja)
+      if (debe) {
+        boton("🤝 Recogió · 💵", "b-entregado", () => accion(s.codigo, "entregado_efectivo"));
+        boton("🤝 Recogió · 📲", "b-entregado", () => accion(s.codigo, "entregado_transferencia"));
+      } else boton("🤝 Lo recogió", "b-entregado", () => accion(s.codigo, "entregado"));
+    } else boton("✅ Listo", "b-listo", () => accion(s.codigo, "listo"));
+    if (s.origen === "caja" && debe && s.estado !== "listo") {
+      boton("💵 Pagó", "b-gris", () => accion(s.codigo, "cobrado_efectivo"));
+      boton("📲 Pagó", "b-gris", () => accion(s.codigo, "cobrado_transferencia"));
+    }
     boton("❌", "b-cancelar", () => accion(s.codigo, "cancelar", `¿Cancelar el #${s.codigo}?`));
   }
   t.appendChild(bs);
@@ -336,12 +357,12 @@ $("cEnviar").onclick = async () => {
   const items = unidades.map((u) => ({ id: u.id, cantidad: 1, opcion: u.opcion, adiciones: [...u.adiciones].map((id) => ({ id, cantidad: 1 })), salsas: u.salsas ? [...u.salsas] : undefined, nota: u.nota.trim() }));
   const r = await fetch("/api/cocina/caja" + q, {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ items, nombre: $("cNombre").value.trim(), notas: $("cNotas").value.trim(), pago: $("cPagado").checked ? "ok" : "al_recoger" }),
+    body: JSON.stringify({ items, nombre: $("cNombre").value.trim(), notas: $("cNotas").value.trim(), pago: metodoCaja ? "ok" : "al_recoger", metodo: metodoCaja }),
   });
   const d = await r.json().catch(() => ({}));
   if (!r.ok) { toast(d.error || "No se pudo enviar", "#ff6b6b"); $("cEnviar").disabled = false; return; }
   toast(`🧾 Pedido #${d.codigo} enviado a cocina`);
-  unidades = []; $("cNombre").value = ""; $("cNotas").value = ""; $("cPagado").checked = false;
+  unidades = []; $("cNombre").value = ""; $("cNotas").value = ""; elegirPagoCaja("");
   pintarUnidades();
   pestana("cola");
   cargarCola();
@@ -350,10 +371,17 @@ $("cEnviar").onclick = async () => {
 // ---------- Inventario ----------
 let inventario = null;
 async function cambiarInv(datos) {
-  const r = await fetch("/api/cocina/inventario" + q, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(datos) });
-  const d = await r.json().catch(() => ({}));
-  if (!r.ok) { toast(d.error || "No se pudo", "#ff6b6b"); return; }
-  inventario = d; pintarInventario();
+  try {
+    const r = await fetch("/api/cocina/inventario" + q, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(datos) });
+    const d = await r.json().catch(() => ({}));
+    if (r.status === 401) { pedirClave("La clave cambió: escríbela otra vez."); return false; }
+    if (!r.ok) { toast(d.error || "No se pudo guardar", "#ff6b6b"); return false; }
+    inventario = d; pintarInventario();
+    return true;
+  } catch (_) {
+    toast("Sin internet: no se guardó. Intenta otra vez.", "#ff6b6b");
+    return false;
+  }
 }
 async function cargarInventario() {
   const r = await fetch("/api/cocina/inventario" + q);
@@ -402,9 +430,18 @@ function pintarInventario() {
       }
       if (tipo === "bebida" || p.sabores.length) {
         const nuevo = el("div", "inv-nuevo");
-        const inp = el("input"); inp.placeholder = p.id === "salchipapa_doble" ? "Agregar combinación" : "Agregar sabor (ej: Uva)"; inp.maxLength = 30;
+        const inp = el("input"); inp.placeholder = p.id === "salchipapa_doble" ? "Agregar combinación" : "Agregar sabores (ej: Uva, Mango)"; inp.maxLength = 30;
         const b = el("button", "inv-b", "Agregar");
-        const agregar = () => inp.value.trim() && cambiarInv({ accion: "agregarSabor", id: p.id, sabor: inp.value.trim() });
+        // Se pueden escribir varios de una: "Manzana, Uva, Naranja"
+        const agregar = async () => {
+          const lista = inp.value.split(/[,;\n]+/).map((x) => x.trim()).filter(Boolean);
+          if (!lista.length) { toast("Escribe el sabor primero (ej: Uva)", "#ff6b6b"); inp.focus(); return; }
+          b.disabled = true; b.textContent = "…";
+          let bien = 0;
+          for (const sabor of lista) if (await cambiarInv({ accion: "agregarSabor", id: p.id, sabor })) bien++;
+          if (bien) toast(`✅ ${p.nombre}: ${lista.length > 1 ? bien + " sabores agregados" : lista[0] + " agregado"}`);
+          b.disabled = false; b.textContent = "Agregar";
+        };
         b.onclick = agregar; inp.onkeydown = (e) => e.key === "Enter" && agregar();
         nuevo.append(inp, b);
         t.appendChild(nuevo);
