@@ -20,80 +20,157 @@
  * Para agotar algo solo por hoy, NO lo borres: usa /agotado desde el celular de cocina.
  */
 
+// Lo que se le puede adicionar a las papas (los ids de la sección ADICIONES)
+const ADICIONES_PAPAS = ["adicion_papa", "adicion_chorizo", "adicion_lomo", "adicion_pollo", "adicion_salchicha", "queso"];
+
 export const PRODUCTOS = {
-  // ---------- SALCHIPAPAS ----------
+  // ---------- PAPAS ----------
   salchipapa_sencilla: {
-    nombre: "Salchipapa sencilla",
-    corto: "Salchipapa sencilla",
-    precio: 8000,
-    categoria: "🍟 Salchipapas",
-    descripcion: "", // ej: "Papa a la francesa + salchicha + salsas"
-    alias: ["sencilla", "sencillas", "normal", "salchipapa sencilla", "salchipapa normal"],
+    nombre: "Salchipapa",
+    corto: "Salchipapa",
+    precio: 6000,
+    categoria: "🍟 Papas",
+    descripcion: "",
+    alias: ["salchipapa", "salchipapas", "salchi", "salchis", "salchipapita", "salchipapitas", "sencilla", "sencillas", "normal", "salchipapa sencilla", "salchipapa normal"],
+    adiciones: ADICIONES_PAPAS,
     enLista: true,
   },
   salchipapa_lomo: {
-    nombre: "Salchipapa de lomo",
-    corto: "Salchipapa de lomo",
-    precio: 12000,
-    categoria: "🍟 Salchipapas",
-    descripcion: "", // ej: "Papa + salchicha + lomo en trocitos"
-    alias: ["lomo", "de lomo", "con lomo", "salchipapa de lomo", "salchipapa con lomo"],
+    nombre: "Lomo papa",
+    corto: "Lomo papa",
+    precio: 8000,
+    categoria: "🍟 Papas",
+    descripcion: "",
+    alias: ["lomo", "lomo papa", "lomopapa", "lomito", "papa con lomo", "papas con lomo", "de lomo", "con lomo", "salchipapa de lomo", "salchipapa con lomo"],
+    adiciones: ADICIONES_PAPAS,
     enLista: true,
   },
   salchipapa_chorizo: {
-    nombre: "Salchipapa de chorizo",
-    corto: "Salchipapa de chorizo",
-    precio: 12000,
-    categoria: "🍟 Salchipapas",
-    descripcion: "", // ej: "Papa + salchicha + chorizo"
-    alias: ["chorizo", "de chorizo", "con chorizo", "chori", "choris", "de chori", "con chori", "salchichori", "salchi chori", "salchipapa chori", "salchipapa de chori", "salchipapa con chori", "salchipapa de chorizo", "salchipapa con chorizo"],
+    nombre: "Chori papa",
+    corto: "Chori papa",
+    precio: 8000,
+    categoria: "🍟 Papas",
+    descripcion: "",
+    alias: ["chorizo", "chori", "choris", "chori papa", "choripapa", "choripapas", "papa con chorizo", "papas con chorizo", "de chorizo", "con chorizo", "salchichori", "salchipapa de chorizo", "salchipapa con chorizo"],
+    adiciones: ADICIONES_PAPAS,
+    enLista: true,
+  },
+  pollo_papa: {
+    nombre: "Pollo papa",
+    corto: "Pollo papa",
+    precio: 8000,
+    categoria: "🍟 Papas",
+    descripcion: "",
+    alias: ["pollo", "pollo papa", "pollopapa", "papa con pollo", "papas con pollo", "de pollo", "con pollo", "salchipapa de pollo", "salchipapa con pollo"],
+    adiciones: ADICIONES_PAPAS,
+    enLista: true,
+  },
+  salchipapa_doble: {
+    nombre: "Salchipapa doble",
+    corto: "Salchipapa doble",
+    precio: 15000, // ⚠️ escribiste 150000; se dejó en 15.000
+    categoria: "🍟 Papas",
+    descripcion: "Doble porción con dos combinaciones",
+    alias: ["doble", "salchipapa doble", "papa doble", "porcion doble", "la doble"],
+    opciones: ["Lomo y chorizo", "Lomo y pollo", "Pollo y chorizo", "Salchicha y lomo", "Salchicha y pollo", "Salchicha y chorizo"], // ⚠️ ajusta a las combinaciones reales
+    adiciones: ADICIONES_PAPAS,
     enLista: true,
   },
 
-  // ---------- BEBIDAS (⚠️ precios de ejemplo) ----------
-  gaseosa_personal: {
-    nombre: "Gaseosa personal 400 ml",
-    corto: "Gaseosa personal",
+  // ---------- BURRITOS ----------
+  burrito: {
+    nombre: "Burrito",
+    corto: "Burrito",
+    precio: 10000,
+    categoria: "🌯 Burritos",
+    descripcion: "",
+    alias: ["burrito", "burritos", "burro"],
+    adiciones: ["queso"], // al burrito solo se le adiciona queso
+    enLista: true,
+  },
+
+  // ---------- ADICIONES ----------
+  // esAdicion: true = no se vende sola; va encima de un producto que la tenga en su lista "adiciones".
+  // etiqueta: cómo se nombra en la línea de adiciones del menú.
+  adicion_papa: {
+    nombre: "Adición de papa",
+    etiqueta: "papa",
+    precio: 4000,
+    categoria: "➕ Adiciones",
+    esAdicion: true,
+    alias: ["adicion de papa", "extra de papa", "mas papa", "papa extra"],
+    enLista: false,
+  },
+  adicion_chorizo: {
+    nombre: "Adición de chorizo",
+    etiqueta: "chorizo",
+    precio: 4000,
+    categoria: "➕ Adiciones",
+    esAdicion: true,
+    alias: ["adicion de chorizo", "extra de chorizo", "mas chorizo", "chorizo extra"],
+    enLista: false,
+  },
+  adicion_lomo: {
+    nombre: "Adición de lomo",
+    etiqueta: "lomo",
+    precio: 4000,
+    categoria: "➕ Adiciones",
+    esAdicion: true,
+    alias: ["adicion de lomo", "extra de lomo", "mas lomo", "lomo extra"],
+    enLista: false,
+  },
+  adicion_pollo: {
+    nombre: "Adición de pollo",
+    etiqueta: "pollo",
+    precio: 4000,
+    categoria: "➕ Adiciones",
+    esAdicion: true,
+    alias: ["adicion de pollo", "extra de pollo", "mas pollo", "pollo extra"],
+    enLista: false,
+  },
+  adicion_salchicha: {
+    nombre: "Adición de salchicha",
+    etiqueta: "salchicha",
+    precio: 3000,
+    categoria: "➕ Adiciones",
+    esAdicion: true,
+    alias: ["adicion de salchicha", "extra de salchicha", "mas salchicha", "salchicha extra"],
+    enLista: false,
+  },
+  queso: {
+    nombre: "Adición de queso",
+    etiqueta: "queso",
+    precio: 1000,
+    categoria: "➕ Adiciones",
+    esAdicion: true,
+    alias: ["queso", "porcion de queso", "con queso", "extra queso", "adicion de queso", "quesito"],
+    enLista: false,
+  },
+
+  // ---------- BEBIDAS ----------
+  coca_cola: {
+    nombre: "Coca-Cola",
+    corto: "Coca-Cola",
     precio: 3500,
     categoria: "🥤 Bebidas",
-    alias: ["gaseosa", "gaseosas", "coca cola", "cocacola", "coca", "postobon", "colombiana", "manzana", "uva"],
-    opciones: ["Coca-Cola", "Coca-Cola sin azúcar", "Postobón manzana", "Postobón uva", "Colombiana"],
+    alias: ["coca cola", "cocacola", "coca", "cocacolita"],
     enLista: false,
   },
-  gaseosa_grande: {
-    nombre: "Gaseosa 1.5 L",
-    corto: "Gaseosa 1.5 L",
-    precio: 7000,
+  postobon: {
+    nombre: "Gaseosa Postobón",
+    corto: "Postobón",
+    precio: 3000,
     categoria: "🥤 Bebidas",
-    alias: ["gaseosa grande", "litro y medio", "1.5", "1,5", "gaseosa familiar"],
-    opciones: ["Coca-Cola", "Postobón manzana", "Colombiana"],
+    alias: ["postobon", "gaseosa", "gaseosas", "colombiana", "manzana", "uva", "naranja", "pepsi"],
+    opciones: ["Colombiana", "Manzana", "Uva", "Naranja"], // ⚠️ ajusta a los sabores que tienes
     enLista: false,
   },
-  agua: {
-    nombre: "Agua 600 ml",
-    corto: "Agua",
-    precio: 2500,
+  cifrut: {
+    nombre: "Cifrut",
+    corto: "Cifrut",
+    precio: 2000,
     categoria: "🥤 Bebidas",
-    alias: ["agua", "botella de agua", "agua con gas"],
-    opciones: ["Sin gas", "Con gas"],
-    enLista: false,
-  },
-  jugo: {
-    nombre: "Jugo Hit 500 ml",
-    corto: "Jugo Hit",
-    precio: 3500,
-    categoria: "🥤 Bebidas",
-    alias: ["jugo", "jugos", "hit"],
-    opciones: ["Mango", "Mora", "Lulo", "Naranja-piña"],
-    enLista: false,
-  },
-  te_frio: {
-    nombre: "Té frío 400 ml",
-    corto: "Té frío",
-    precio: 3500,
-    categoria: "🥤 Bebidas",
-    alias: ["te", "te frio", "mr tea"],
-    opciones: ["Durazno", "Limón"],
+    alias: ["cifrut", "cifru", "jugo", "jugos", "jugo cifrut"],
     enLista: false,
   },
 };
@@ -101,7 +178,7 @@ export const PRODUCTOS = {
 // Salsas que van GRATIS. ⚠️ Ajusta a las que de verdad das.
 // Si dejas porDefecto vacío "", el resumen no menciona salsas a menos que el cliente las pida.
 export const SALSAS = {
-  incluidas: ["Salsa rosada", "Salsa de piña", "Mayonesa", "Salsa de tomate"],
+  incluidas: ["Tomate", "Rosada", "BBQ", "Piña", "Mostaza", "Ajo"],
   porDefecto: "Todas las salsas de la casa",
   mostrarEnMenu: false, // false = el menú no habla de salsas (van incluidas igual)
   mostrarEnResumen: false, // false = el resumen solo las menciona si el cliente pidió algo especial ("sin piña")
@@ -109,16 +186,19 @@ export const SALSAS = {
 
 export const NEGOCIO = {
   // ---------- IDENTIDAD (cómo se presenta el bot) ----------
-  resumenBebidas: "Gaseosa, agua, jugo Hit o té frío", // cómo se nombran las bebidas al ofrecerlas (corto)
+  resumenBebidas: "Coca-Cola, Postobón o Cifrut", // cómo se nombran las bebidas al ofrecerlas (corto)
   mensajesCortos: true, // true = saludo, menú y respuestas cortos (la gente lee la notificación sin abrir el chat)
-  marca: "Pedidito", // nombre del negocio que dice el bot. Cámbialo por la marca de las salchipapas si tienen una.
+  marca: "Papayán", // nombre del negocio que dice el bot. Cámbialo por la marca de las salchipapas si tienen una.
   emoji: "🍟",
   lema: "Salchipapas recién hechas, a domicilio.",
   descripcion: "salchipapas a domicilio", // cómo se describe el negocio ante la IA
-  ejemploPedido: "2 salchipapas de lomo y 1 sencilla", // ejemplo que sale en el menú
-  reglasProductos: `- Si dice "salchipapa" o "salchipapas" sin decir cuál, no adivines: pregunta si la quiere sencilla, de lomo o de chorizo, y pon falta_aclarar = true.
-- "salchi" o "salchipapita" = salchipapa.
-- "chori" o "salchichori" = chorizo (salchipapa de chorizo). "lomito" = lomo.`,
+  ejemploPedido: "2 lomo papa y 1 salchipapa", // ejemplo que sale en el menú
+  reglasProductos: `- "Salchipapa", "salchi" o "salchipapita" = la Salchipapa de $6.000 (no preguntes cuál).
+- Si dice solo "una papa" o "unas papas" sin decir cuál, pregunta si la quiere salchipapa, lomo papa, chori papa o pollo papa, y pon falta_aclarar = true.
+- "chori" o "choripapa" = Chori papa. "lomito" = Lomo papa.
+- La salchipapa doble lleva dos combinaciones: si no dice cuáles, pregúntale.
+- Las adiciones NO se venden solas: van encima de un producto. A las papas se les puede adicionar papa, chorizo, lomo, pollo, salchicha o queso; al burrito SOLO queso. Si pide otra adición para el burrito, dile con amabilidad que al burrito solo se le pone queso.
+- Al anotar una adición, pon en la nota a qué producto va (ej: nota "para la lomo papa"). "Adición" sola: pregunta de qué y para cuál.`,
 
   // Al elegir de la lista: true = pregunta "¿cuántas?" con botones 1 · 2 · 3 · false = anota 1 y sigue
   preguntarCuantosEnLista: true,
@@ -126,10 +206,10 @@ export const NEGOCIO = {
   // Cuando el cliente pide "una salchipapa" sin decir cuál, el bot pregunta con botones (máximo 3 productos).
   // palabras: cómo la gente nombra el producto sin decir el tipo (en minúscula y sin tildes)
   preguntarTipo: {
-    palabras: ["salchipapa", "salchipapas", "salchi", "salchis", "salchipapita", "salchipapitas"],
+    palabras: [], // apagado: "salchipapa" ya es un producto; la IA pregunta cuando dicen solo "una papa"
     productos: ["salchipapa_sencilla", "salchipapa_lomo", "salchipapa_chorizo"],
-    pregunta: "¿Cuál salchipapa quieres?",
-    botonOtra: "🍟 Otra salchi", // botón en "¿Algo más?" (máximo 20 letras)
+    pregunta: "¿Cuál quieres?",
+    botonOtra: "🍟 Otra papa", // botón en "¿Algo más?" (máximo 20 letras)
   },
 
   // Quién atiende cuando el bot pasa la conversación a una persona (aparece en los mensajes al cliente)
@@ -162,7 +242,7 @@ export const NEGOCIO = {
   nequi: "3026801968", // ⚠️ número de Nequi del negocio, ej: "3001234567". Vacío = solo efectivo. Con número, el bot ofrece botones Nequi / Efectivo
   nequiTitular: "sergio", // a nombre de quién está el Nequi, ej: "Sergio E." (el cliente lo ve al transferir y confía más)
   telefono: "3026801968", // número para llamar si hay una urgencia
-  direccionLocal: "", // si se puede recoger en el local, pon la dirección; vacío = solo domicilio
+  direccionLocal: "Carrera 3 # 3-21, Popayán", // si se puede recoger en el local, pon la dirección; vacío = solo domicilio
 
   imagenMenu: "", // enlace público a una foto del menú (opcional)
   catalogoWhatsApp: "", // ID del catálogo de Meta (opcional)
@@ -170,6 +250,19 @@ export const NEGOCIO = {
   // Respuestas a preguntas frecuentes. El bot SOLO responde lo que esté aquí;
   // lo que no sepa se lo pasa a una persona. Escribe frases cortas.
   informacion: ``,
+
+  // ---------- SEPARAR DESDE LA PÁGINA WEB (+ luz ESP32) ----------
+  // La página (la dirección del bot en Railway) deja que el estudiante elija, diga en cuánto llega y separe.
+  // Paga al recoger. La luz del ESP32 se prende cuando toca empezar a cocinar: hora de llegada − minutosPreparacion.
+  separar: {
+    activo: true, // false = la página muestra que no se puede separar
+    ofrecerEnWhatsApp: true, // true = cuando el bot manda el menú, también manda el enlace para separar
+    minutosPreparacion: 8, // ⚠️ cuánto se demora en salir una salchipapa desde que empiezan
+    opcionesLlegada: [0, 10, 15, 20, 30, 45, 60], // botones "¿en cuánto llegas?" (0 = "ya voy en camino")
+    maximoPorPersona: 2, // pedidos separados sin recoger por celular
+    maximoUnidades: 15, // más que esto: que escriban por WhatsApp
+    minutosNoRecogido: 40, // si pasan estos minutos después de la hora de llegada, avisa a cocina
+  },
 
   // Tiempos (en minutos)
   minutosParaCambios: 10,

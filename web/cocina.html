@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Cocina · separados</title>
+<style>
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:#1b1b1b; color:#f1f1f1; }
+  header { padding:14px 16px; display:flex; align-items:center; gap:12px; background:#111; position:sticky; top:0; }
+  header h1 { font-size:1.2rem; margin:0; flex:1; }
+  #luz { width:22px; height:22px; border-radius:50%; background:#444; }
+  #luz.FIJO { background:#ffd43b; box-shadow:0 0 14px #ffd43b; }
+  #luz.PARPADEO { background:#ff6b6b; box-shadow:0 0 14px #ff6b6b; animation:par 0.6s infinite; }
+  @keyframes par { 50% { opacity:.2; } }
+  main { padding:12px; max-width:700px; margin:0 auto; }
+  .tarjeta { background:#2a2a2a; border-radius:14px; padding:14px; margin-bottom:12px; border-left:6px solid #555; }
+  .tarjeta.toca { border-left-color:#ff6b6b; }
+  .tarjeta.listo { border-left-color:#51cf66; }
+  .cab { display:flex; justify-content:space-between; font-size:1.1rem; font-weight:700; }
+  .lista { font-size:1.2rem; margin:8px 0; white-space:pre-line; }
+  .meta { color:#aaa; font-size:.9rem; }
+  .botones { display:flex; gap:8px; margin-top:10px; }
+  button { flex:1; padding:14px; font-size:1rem; border:none; border-radius:10px; cursor:pointer; font-weight:700; }
+  .b-listo { background:#51cf66; color:#000; } .b-entregado { background:#4dabf7; color:#000; } .b-cancelar { background:#444; color:#fff; flex:.5; }
+  .vacio { text-align:center; color:#888; padding:40px; }
+  #visto { background:#ffd43b; color:#000; flex:none; padding:10px 14px; }
+</style>
+</head>
+<body>
+<header><div id="luz" title="Así está la luz del local"></div><h1>Separados de la página</h1><button id="visto">💡 Ya lo vi</button></header>
+<main id="lista"><div class="vacio">Cargando…</div></main>
+<script>
+// Abre esta página como /cocina.html?clave=TU_CLAVE (la misma COCINA_CLAVE o ESP32_CLAVE de Railway)
+const clave = new URLSearchParams(location.search).get("clave") || localStorage.getItem("claveCocina") || "";
+if (clave) localStorage.setItem("claveCocina", clave);
+const pesos = (n) => "$" + Math.round(n).toLocaleString("es-CO");
+const q = "?clave=" + encodeURIComponent(clave);
+
+async function cargar() {
+  const r = await fetch("/api/cocina" + q);
+  const cont = document.getElementById("lista");
+  if (!r.ok) { cont.innerHTML = '<div class="vacio">Clave incorrecta. Abre /cocina.html?clave=TU_CLAVE</div>'; return; }
+  const d = await r.json();
+  document.getElementById("luz").className = d.luz.modo;
+  cont.innerHTML = "";
+  if (!d.separados.length) { cont.innerHTML = '<div class="vacio">Nada separado por ahora 🙌</div>'; return; }
+  d.separados.sort((a, b) => a.llegada - b.llegada);
+  for (const s of d.separados) {
+    const t = document.createElement("div");
+    t.className = "tarjeta" + (s.estado === "listo" ? " listo" : s.tocaCocinar ? " toca" : "");
+    t.innerHTML = `<div class="cab"><span></span><span></span></div><div class="lista"></div><div class="meta"></div><div class="botones"></div>`;
+    t.querySelector(".cab span").textContent = `#${s.codigo} ${s.nombre}`;
+    t.querySelectorAll(".cab span")[1].textContent = pesos(s.total);
+    t.querySelector(".lista").textContent = s.lista + (s.notas ? `\n📝 ${s.notas}` : "");
+    t.querySelector(".meta").textContent = s.estado === "listo" ? `✅ Listo · llega ${s.horaLlegada}`
+      : s.tocaCocinar ? `🔥 ¡Cocinar ya! · llega ${s.horaLlegada}` : `⏳ Cocinar a las ${s.cocinarA} · llega ${s.horaLlegada}`;
+    const bs = t.querySelector(".botones");
+    const boton = (txt, clase, accion) => {
+      const b = document.createElement("button");
+      b.textContent = txt; b.className = clase;
+      b.onclick = async () => {
+        if (accion === "cancelar" && !confirm(`¿Cancelar el #${s.codigo}?`)) return;
+        await fetch(`/api/cocina/${s.codigo}/${accion}${q}`, { method: "POST" });
+        cargar();
+      };
+      bs.appendChild(b);
+    };
+    if (s.estado === "listo") boton("🤝 Lo recogió", "b-entregado", "entregado");
+    else boton("✅ Listo", "b-listo", "listo");
+    boton("❌", "b-cancelar", "cancelar");
+    cont.appendChild(t);
+  }
+}
+document.getElementById("visto").onclick = async () => { await fetch("/esp32/visto" + q, { method: "POST" }); cargar(); };
+cargar();
+setInterval(cargar, 5000);
+</script>
+</body>
+</html>

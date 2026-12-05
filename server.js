@@ -135,6 +135,40 @@ const minutosMaximosEntrega = () => {
 const IDS = Object.keys(PRODUCTOS);
 const agotados = new Set();
 const esBebida = (id) => norm(PRODUCTOS[id]?.categoria).includes("bebida");
+// Adiciones (menu.js → esAdicion): no se venden solas, van encima de los productos que las nombran en "adiciones"
+const esAdicion = (id) => PRODUCTOS[id]?.esAdicion === true;
+const adicionesDe = (id) => (PRODUCTOS[id]?.adiciones || []).filter((a) => PRODUCTOS[a] && esAdicion(a));
+// Salsas por producto: todo lo que no sea bebida ni adición, salvo que menu.js diga llevaSalsas: false
+const llevaSalsas = (id) => Boolean(SALSAS.incluidas?.length) && !esBebida(id) && !esAdicion(id) && PRODUCTOS[id]?.llevaSalsas !== false;
+const etiquetaAdicion = (a) => String(PRODUCTOS[a].etiqueta || PRODUCTOS[a].nombre).trim();
+// "papa, chorizo, lomo o pollo $4.000 · salchicha $3.000 · queso $1.000"
+function textoPreciosAdiciones(ids) {
+  const porPrecio = new Map();
+  for (const a of ids.filter((x) => !agotados.has(x))) porPrecio.set(PRODUCTOS[a].precio, [...(porPrecio.get(PRODUCTOS[a].precio) || []), etiquetaAdicion(a)]);
+  return [...porPrecio]
+    .sort((x, y) => y[0] - x[0])
+    .map(([precio, n]) => `${n.length > 1 ? n.slice(0, -1).join(", ") + " o " + n.at(-1) : n[0]} ${pesos(precio)}`)
+    .join(" · ");
+}
+// Una línea por grupo de productos que comparten las mismas adiciones
+function lineasAdiciones() {
+  const grupos = new Map();
+  for (const id of IDS) {
+    const ads = adicionesDe(id);
+    if (!ads.length || esAdicion(id)) continue;
+    const k = ads.join(",");
+    grupos.set(k, [...(grupos.get(k) || []), id]);
+  }
+  return [...grupos].map(([k, ids]) => {
+    const cats = [...new Set(ids.map((id) => PRODUCTOS[id].categoria))];
+    const para =
+      cats.length === 1 && IDS.filter((x) => PRODUCTOS[x].categoria === cats[0] && !esAdicion(x)).length === ids.length && ids.length > 1
+        ? `a las ${minuscula(String(cats[0]).replace(/\p{Extended_Pictographic}/gu, "").trim())}`
+        : `${ids.length === 1 ? "al" : "a"} ${ids.map((id) => minuscula(PRODUCTOS[id].corto || PRODUCTOS[id].nombre)).join(", ")}`;
+    const ads = k.split(",");
+    return ads.length === 1 ? `➕ ${mayuscula(para)} solo se le adiciona ${etiquetaAdicion(ads[0])} (${pesos(PRODUCTOS[ads[0]].precio)})` : `➕ Adiciones ${para}: ${textoPreciosAdiciones(ads)}`;
+  });
+}
 
 function buscarProducto(texto) {
   const t = norm(texto);
@@ -251,7 +285,8 @@ function textoTarifas() {
 
 // Menú: lo principal (productos y combos) con detalle; bebidas y salsas en una línea al final.
 // Los sabores no se listan aquí: el bot los pregunta cuando el cliente pide ese producto.
-const minuscula = (s) => s.charAt(0).toLowerCase() + s.slice(1);
+// Marcas como "Coca-Cola" (con otra mayúscula en la primera palabra) se dejan como están
+const minuscula = (s) => (/^\S+\p{Lu}/u.test(s.split(/\s/)[0] || "") ? s : s.charAt(0).toLowerCase() + s.slice(1));
 // Plural simple en español, solo para la primera palabra (agua→aguas, salchipapa→salchipapas, té→tés)
 function formaPlural(palabra) {
   const t = String(palabra || "");
@@ -317,6 +352,7 @@ function menuTexto() {
       }
       continue;
     }
+    if (ids.every(esAdicion)) continue; // van en las líneas de adiciones
     if (esCategoria(cat, "salsa")) {
       if (disponibles.length) salsaExtra = Math.min(...disponibles.map((id) => PRODUCTOS[id].precio));
       continue;
@@ -331,6 +367,7 @@ function menuTexto() {
     });
     principales.push(CORTO ? lineas.join("\n") : `*${cat}*\n${lineas.join("\n")}`);
   }
+  alFinal.unshift(...lineasAdiciones());
   if (SALSAS.incluidas?.length && SALSAS_EN_MENU) {
     const sal = SALSAS.incluidas.map(minuscula);
     alFinal.push(`🌶️ Incluye ${sal.length <= 2 ? sal.join(" o ") : sal.slice(0, -1).join(", ") + " y " + sal.at(-1)}${salsaExtra != null ? ` (porción extra ${pesos(salsaExtra)})` : ""}`);
@@ -346,12 +383,12 @@ function menuTexto() {
 
 // Menú en renglones sin viñetas ni emojis: un producto por línea y las bebidas aparte, en negrita
 function menuRenglones() {
-  const platos = IDS.filter((id) => !agotados.has(id) && !esBebida(id) && !esCategoria(PRODUCTOS[id].categoria, "salsa")).map(
+  const platos = IDS.filter((id) => !agotados.has(id) && !esBebida(id) && !esAdicion(id) && !esCategoria(PRODUCTOS[id].categoria, "salsa")).map(
     (id) => `${PRODUCTOS[id].corto || PRODUCTOS[id].nombre} — ${pesos(PRODUCTOS[id].precio)}`
   );
   const bebidas = IDS.filter((id) => esBebida(id) && !agotados.has(id));
   const tomar = bebidas.length ? `*Para tomar:* ${minuscula(nombresBebidas())}, desde ${pesos(Math.min(...bebidas.map((id) => PRODUCTOS[id].precio)))}` : "";
-  return unir(platos.join("\n"), tomar);
+  return unir(platos.join("\n"), lineasAdiciones().join("\n"), tomar);
 }
 
 // ======================= HORARIO =======================
@@ -818,6 +855,11 @@ async function enviarCatalogo(c, intro) {
   });
 }
 
+// En el menú de WhatsApp: enlace a la página para separar (menu.js → separar.ofrecerEnWhatsApp)
+function lineaSeparar() {
+  if (!SEPARAR_ACTIVO || NEGOCIO.separar?.ofrecerEnWhatsApp === false || !urlPublica || !LOCAL) return "";
+  return `\n\n🏃 ¿Vienes al local? Sepáralo aquí y lo encuentras calientico, sin hacer fila: ${urlPublica}/`;
+}
 async function enviarMenu(c, intro = "¡Claro! Este es nuestro menú 😋") {
   // 1) Con catálogo de Meta: carrito nativo (varias cosas a la vez, con fotos)
   const cat = await enviarCatalogo(c, intro);
@@ -829,7 +871,7 @@ async function enviarMenu(c, intro = "¡Claro! Este es nuestro menú 😋") {
   // 2) Texto en renglones: saludo, un producto por línea, bebidas en negrita y la pregunta (sin lista desplegable)
   if (!BOTONES_FLUJO) {
     const cierre = CORTO ? "¿Qué se te antoja? 😊" : `¿Qué se te antoja? Escríbeme tu pedido, ej: *${EJEMPLO_PEDIDO || "2 salchipapas y 1 gaseosa"}* 😊`;
-    const cuerpo = `${intro}${/tenemos/i.test(intro) ? "" : " Hoy tenemos:"}\n${menuRenglones()}\n\n${cierre}`;
+    const cuerpo = `${intro}${/tenemos/i.test(intro) ? "" : " Hoy tenemos:"}\n${menuRenglones()}${lineaSeparar()}\n\n${cierre}`;
     recordar(c, "assistant", cuerpo);
     const r = await enviarTexto(c.num, cuerpo);
     if (r.ok) c.menuEnviado = ahora();
@@ -838,8 +880,8 @@ async function enviarMenu(c, intro = "¡Claro! Este es nuestro menú 😋") {
   // 3) Foto del menú (opcional) + carta en texto con lista para elegir
   if (IMAGEN_MENU) await enviar(c.num, { type: "image", image: { link: IMAGEN_MENU, caption: cortar(intro, 1000) } });
   const cuerpo = CORTO
-    ? `${IMAGEN_MENU ? "" : intro + "\n\n"}${menuTexto()}\n\n¿Cuál te provoca?`
-    : `${IMAGEN_MENU ? "" : intro + "\n\n"}${menuTexto()}\n\n${CONSEJO_TODO_JUNTO}\n\n¿Qué se te antoja? Escríbeme o elige aquí`;
+    ? `${IMAGEN_MENU ? "" : intro + "\n\n"}${menuTexto()}${lineaSeparar()}\n\n¿Cuál te provoca?`
+    : `${IMAGEN_MENU ? "" : intro + "\n\n"}${menuTexto()}${lineaSeparar()}\n\n${CONSEJO_TODO_JUNTO}\n\n¿Qué se te antoja? Escríbeme o elige aquí`;
   recordar(c, "assistant", cuerpo);
   let r = await enviarLista(c, cuerpo);
   if (!r.ok) r = await enviarTexto(c.num, cuerpo);
@@ -1050,6 +1092,10 @@ function promptSistema() {
       let linea = `- ${id}: ${p.nombre} (${pesos(p.precio)})`;
       if (p.opciones?.length) linea += ` | opciones: ${p.opciones.join(", ")}`;
       if (p.detalle) linea += ` | ${p.detalle}`;
+      if (esAdicion(id)) {
+        const para = IDS.filter((x) => adicionesDe(x).includes(id)).map((x) => PRODUCTOS[x].nombre);
+        linea += ` | ADICIÓN: no se vende sola${para.length ? `; solo va con: ${para.join(", ")}` : ""}`;
+      } else if (adicionesDe(id).length) linea += ` | se le puede adicionar: ${adicionesDe(id).map(etiquetaAdicion).join(", ")}`;
       if (agotados.has(id)) linea += " | AGOTADO HOY: no lo ofrezcas";
       return linea;
     })
@@ -2302,6 +2348,9 @@ const AYUDA = () => `🤖 COMANDOS ${MARCA.toUpperCase()}
 /demora 50 · /demora normal → tiempo de entrega
 /cerrar · /abrir → pausar o reanudar pedidos
 /pedidos → pedidos y clientes pendientes
+/listo 7 → (separado de la página) ya está listo: el estudiante lo ve en la página
+/visto → apaga la luz del ESP32 (igual que el botón del ESP32)
+/enlace → te manda el enlace de la página para separar
 /borrarmemoria si → borra todas las conversaciones y pedidos guardados (empieza de cero)
 
 ⚠️ Escríbele algo al bot cada día (por ejemplo /abrir al empezar): WhatsApp solo deja que el bot te mande avisos si le escribiste en las últimas 24 horas.`;
@@ -2396,6 +2445,15 @@ async function comandoEquipo(a, texto) {
     return { c, p };
   };
 
+  if (cmd === "enlace" || cmd === "pagina") {
+    if (!urlPublica) return responderA("Todavía no sé la dirección pública del bot. Pon PUBLIC_URL en Railway (o espera al primer mensaje de un cliente).");
+    return responderA(`🔗 Página para separar (compártela en estados, grupos y el perfil):\n${urlPublica}/\n\n🧑‍🍳 Pantalla de cocina:\n${urlPublica}/cocina.html?clave=TU_CLAVE`);
+  }
+  if (["listo", "salio", "entregado", "cancelar", "visto", "luz"].includes(cmd)) {
+    const hecho = await comandoSeparado(cmd, arg, responderA);
+    if (hecho !== false) return hecho;
+  }
+
   switch (cmd) {
     case "ayuda":
     case "comandos":
@@ -2434,6 +2492,7 @@ async function comandoEquipo(a, texto) {
       porCodigo.clear();
       memesVistosPorCliente.clear();
       rondaDeMensaje.clear();
+      separados = [];
       contador = 0;
       guardarEstado();
       console.log(`Memoria borrada desde ${a}: ${cuantos} conversación(es)`);
@@ -2552,6 +2611,9 @@ async function comandoEquipo(a, texto) {
           activos.push(`#${c.pedido.codigo} ${estadoLegible(c.pedido)} (${minutosDesde(c.pedido.ts)} min)${pago} — ${c.pedido.lista}`);
         }
         if (c.humano) esperando.push(`#${c.codigo} ${c.humano.esperandoDesde ? `esperando hace ${minutosDesde(c.humano.esperandoDesde)} min` : "atendido"} — ${c.humano.motivo}`);
+      }
+      for (const s of separados.filter(separadoActivo)) {
+        activos.push(`#${s.codigo} 🧾 web ${s.estado === "listo" ? "listo, esperando que lo recojan" : s.estado} — ${s.nombre} llega ${fmtHoraTs(s.llegada)} — ${s.lista}`);
       }
       return responderA(
         `📋 PEDIDOS ACTIVOS\n${activos.join("\n") || "Ninguno"}\n\n🙋 CON UNA PERSONA\n${esperando.join("\n") || "Ninguno"}\n\nAgotados: ${
@@ -2825,6 +2887,269 @@ async function manejarArchivo(c, m) {
   });
 }
 
+// ======================= SEPARAR DESDE LA PÁGINA WEB + LUZ ESP32 =======================
+// El estudiante entra a la página, elige, dice en cuánto llega y toca "Separar". Paga al recoger.
+// Cocina recibe el aviso por WhatsApp y la luz del ESP32 se prende cuando toca empezar a cocinar
+// (hora de llegada − minutos de preparación): ni se demora cuando llega, ni se enfría esperando.
+const SEP = NEGOCIO.separar || {};
+const SEPARAR_ACTIVO = SEP.activo !== false;
+const MIN_PREPARACION = Number(SEP.minutosPreparacion) || 8;
+const OPCIONES_LLEGADA = (SEP.opcionesLlegada || [0, 10, 15, 20, 30, 45, 60]).map(Number).filter((n) => n >= 0 && n <= 180);
+const MAX_ACTIVOS_POR_PERSONA = Number(SEP.maximoPorPersona) || 2;
+const MAX_UNIDADES_WEB = Number(SEP.maximoUnidades) || 15;
+const MIN_NO_RECOGIDO = Number(SEP.minutosNoRecogido) || 40; // pasa la hora de llegada + esto: se avisa a cocina
+const CLAVE_ESP32 = String(env.ESP32_CLAVE || "").trim();
+const CLAVE_COCINA_WEB = String(env.COCINA_CLAVE || env.ESP32_CLAVE || "").trim();
+
+let separados = []; // pedidos separados desde la página (se guardan en estado.json)
+const separadoPorCodigo = (n) => separados.find((s) => s.codigo === Number(n));
+const separadoActivo = (s) => ["nuevo", "preparando", "listo"].includes(s.estado);
+// Momento en que cocina debe empezar a prepararlo
+const horaDeCocinar = (s) => s.llegada - MIN_PREPARACION * MIN;
+const fmtHoraTs = (ts) =>
+  new Intl.DateTimeFormat("es-CO", { timeZone: "America/Bogota", hour: "numeric", minute: "2-digit", hour12: true }).format(new Date(ts));
+
+function datosMenuWeb() {
+  const productos = IDS.map((id) => {
+    const p = PRODUCTOS[id];
+    return {
+      id,
+      nombre: p.nombre,
+      precio: Number(p.precio) || 0,
+      categoria: p.categoria || "",
+      descripcion: p.descripcion || "",
+      opciones: p.opciones || [],
+      agotado: agotados.has(id),
+      esAdicion: esAdicion(id),
+      llevaSalsas: llevaSalsas(id),
+      etiqueta: esAdicion(id) ? etiquetaAdicion(id) : "",
+      adiciones: adicionesDe(id),
+    };
+  });
+  return {
+    marca: MARCA,
+    emoji: EMOJI,
+    lema: LEMA,
+    abierto: abierto() && SEPARAR_ACTIVO,
+    mensajeCerrado: !SEPARAR_ACTIVO ? "Por ahora no se puede separar desde la página." : abierto() ? "" : mensajeCerrado(),
+    direccionLocal: LOCAL,
+    nequi: NEQUI,
+    whatsapp: soloDigitos(env.NUMERO_BOT || ""),
+    opcionesLlegada: OPCIONES_LLEGADA,
+    salsas: SALSAS.incluidas || [],
+    minutosPreparacion: MIN_PREPARACION,
+    productos,
+  };
+}
+
+function estadoPublico(s) {
+  return {
+    codigo: s.codigo,
+    nombre: s.nombre,
+    lista: s.lista,
+    notas: s.notas || "",
+    total: s.total,
+    estado: s.estado,
+    llegada: s.llegada,
+    horaLlegada: fmtHoraTs(s.llegada),
+    direccionLocal: LOCAL,
+  };
+}
+
+function crearSeparado(body, ip) {
+  if (!SEPARAR_ACTIVO) return { error: "Por ahora no se puede separar desde la página." };
+  if (!abierto()) return { error: mensajeCerrado() };
+  const nombre = cortar(String(body?.nombre || "").replace(/\s+/g, " ").trim(), 40);
+  if (nombre.length < 2) return { error: "Escribe tu nombre para saber de quién es el pedido." };
+  let tel = soloDigitos(body?.telefono);
+  if (tel.length === 10) tel = "57" + tel;
+  if (!/^57\d{10}$/.test(tel)) return { error: "Escribe tu celular (10 números) por si hay que avisarte algo." };
+  const llegaEn = Number(body?.llegaEn);
+  if (!OPCIONES_LLEGADA.includes(llegaEn)) return { error: "Elige en cuánto tiempo llegas." };
+
+  const items = [];
+  for (const it of Array.isArray(body?.items) ? body.items.slice(0, 20) : []) {
+    const p = PRODUCTOS[it?.id];
+    const cantidad = Math.min(15, Math.floor(Number(it?.cantidad)));
+    if (!p || esAdicion(it.id) || !(cantidad > 0)) continue; // las adiciones solo van dentro de un producto
+    if (agotados.has(it.id)) return { error: `${p.nombre} se agotó por hoy 😔 Quítalo y vuelve a intentar.` };
+    const opcion = (p.opciones || []).includes(it.opcion) ? it.opcion : "";
+    // Las adiciones son POR UNIDAD: "2x Lomo papa + queso" = las dos llevan queso
+    const adiciones = [];
+    for (const a of Array.isArray(it.adiciones) ? it.adiciones.slice(0, 10) : []) {
+      const n = Math.min(3, Math.floor(Number(a?.cantidad)));
+      if (!adicionesDe(it.id).includes(a?.id) || !(n > 0)) continue;
+      if (agotados.has(a.id)) return { error: `La ${PRODUCTOS[a.id].nombre.toLowerCase()} se agotó por hoy 😔` };
+      const ya = adiciones.find((x) => x.id === a.id);
+      if (ya) ya.cantidad += n;
+      else adiciones.push({ id: a.id, cantidad: n });
+    }
+    // Salsas de esta unidad: solo se dice lo distinto a "todas" ("sin piña", "SIN SALSAS", "solo tomate")
+    let salsas = "";
+    if (llevaSalsas(it.id) && Array.isArray(it.salsas)) {
+      const todas = SALSAS.incluidas;
+      const si = todas.filter((x) => it.salsas.includes(x));
+      const no = todas.filter((x) => !si.includes(x));
+      salsas = !no.length ? "" : !si.length ? "SIN SALSAS" : no.length <= si.length ? `sin ${no.join(", ").toLowerCase()}` : `solo ${si.join(", ").toLowerCase()}`;
+    }
+    const previo = items.find((x) => x.id === it.id && x.nota === opcion && x.salsas === salsas && JSON.stringify(x.adiciones) === JSON.stringify(adiciones));
+    if (previo) previo.cantidad += cantidad;
+    else items.push({ id: it.id, cantidad, nota: opcion, adiciones, salsas });
+  }
+  if (!items.length) return { error: "Elige al menos un producto." };
+  if (unidades(items) > MAX_UNIDADES_WEB)
+    return { error: `Para más de ${MAX_UNIDADES_WEB} unidades escríbenos por WhatsApp y lo cuadramos 😊` };
+
+  const activosMios = separados.filter((s) => separadoActivo(s) && s.telefono === tel);
+  if (activosMios.length >= MAX_ACTIVOS_POR_PERSONA)
+    return { error: "Ya tienes pedidos separados pendientes. Recógelos primero o escríbenos por WhatsApp." };
+
+  const precioDe = (id) => Number(PRODUCTOS[id].precio) || 0;
+  const subtotal = items.reduce((t, i) => t + (precioDe(i.id) + i.adiciones.reduce((u, a) => u + precioDe(a.id) * a.cantidad, 0)) * i.cantidad, 0);
+  // "1x Lomo papa + queso + pollo, 1x Lomo papa, 1x Burrito"
+  const lista = items
+    .map((i) => `${i.cantidad}x ${nombreItem(i)}${i.adiciones.map((a) => ` + ${a.cantidad > 1 ? a.cantidad + " " : ""}${etiquetaAdicion(a.id)}`).join("")}${i.salsas ? ` — ${i.salsas}` : ""}`)
+    .join("\n");
+  const notas = cortar(String(body?.notas || "").replace(/\s+/g, " ").trim(), 120);
+  const s = {
+    codigo: ++contador,
+    token: crypto.randomBytes(12).toString("hex"),
+    nombre,
+    telefono: tel,
+    ip,
+    items,
+    lista,
+    notas,
+    total: subtotal,
+    ts: ahora(),
+    llegada: ahora() + llegaEn * MIN,
+    estado: "nuevo", // nuevo → preparando → listo → entregado (o cancelado)
+    vistoLuz: false, // alguien en cocina ya tocó el botón del ESP32 (o marcó el pedido)
+    alertado: false,
+    actualizado: ahora(),
+  };
+  separados.push(s);
+  guardarEstado();
+  const cuando = llegaEn === 0 ? "YA MISMO (viene en camino)" : `en ${llegaEn} min (${fmtHoraTs(s.llegada)})`;
+  const cocinar = llegaEn <= MIN_PREPARACION ? "🔥 Empieza YA" : `🔥 Empieza a las ${fmtHoraTs(horaDeCocinar(s))} (la luz se prende sola)`;
+  avisarEquipo(
+    `🧾 SEPARADO WEB #${s.codigo} — ${s.nombre}\n${s.lista}\n🥫 Salsas: todas, salvo lo que diga cada una${s.notas ? `\n📝 ${s.notas}` : ""}\nTOTAL: ${pesos(s.total)} (paga al recoger)\n🚶 Llega ${cuando}\n${cocinar}\n📱 wa.me/${tel}\n\nCuando esté listo: /listo ${s.codigo}`,
+    EQUIPO,
+    botonesSeparado(s)
+  ).catch((e) => console.error("Aviso de separado:", e.message));
+  return { ok: true, separado: s };
+}
+
+function botonesSeparado(s) {
+  if (s.estado === "nuevo" || s.estado === "preparando") return [[`cmd:listo:${s.codigo}`, "✅ Listo"], [`cmd:cancelar:${s.codigo}`, "❌ Cancelar"]];
+  if (s.estado === "listo") return [[`cmd:entregado:${s.codigo}`, "🤝 Lo recogió"]];
+  return [];
+}
+
+// Comandos de cocina (/listo, /salio, /entregado, /cancelar, /visto) cuando el número es de un separado web
+async function comandoSeparado(cmd, arg, responderA) {
+  if (cmd === "visto" || cmd === "luz") {
+    const n = apagarLuz();
+    return responderA(n ? `💡 Luz apagada: ${n} pedido(s) marcados como vistos.` : "💡 No había nada prendiendo la luz.");
+  }
+  const [num, ...resto] = arg.split(/\s+/);
+  const s = separadoPorCodigo(num);
+  if (!s) return false;
+  s.actualizado = ahora();
+  s.vistoLuz = true;
+  if (cmd === "listo" || cmd === "salio") {
+    s.estado = "listo";
+    s.listoEn = ahora();
+    return responderA(`✅ Separado #${s.codigo} listo. ${s.nombre} lo ve en la página.`, botonesSeparado(s));
+  }
+  if (cmd === "entregado") {
+    s.estado = "entregado";
+    return responderA(`🤝 Separado #${s.codigo} entregado.`);
+  }
+  if (cmd === "cancelar") {
+    s.estado = "cancelado";
+    s.motivo = resto.join(" ").trim();
+    return responderA(`❌ Separado #${s.codigo} cancelado. ${s.nombre} lo ve en la página (wa.me/${s.telefono} si quieres avisarle).`);
+  }
+  return false;
+}
+
+// Lo que dice la luz:
+//   PARPADEO  hay algo que toca cocinar YA y nadie en cocina lo ha visto (pedido de WhatsApp nuevo, o un separado cuya hora llegó)
+//   FIJO      hay separados que ya se deben estar preparando y no están listos (alguien viene en camino)
+//   APAGADO   nada por hacer
+function estadoLuz() {
+  const t = ahora();
+  const sinVer = [];
+  const enPreparacion = [];
+  for (const s of separados) {
+    if (!["nuevo", "preparando"].includes(s.estado) || horaDeCocinar(s) > t) continue;
+    if (!s.vistoLuz) sinVer.push(s.codigo);
+    else enPreparacion.push(s.codigo);
+  }
+  for (const c of clientes.values()) {
+    const p = c.pedido;
+    if (p && p.estado === "recibido" && !p.vistoLuz) sinVer.push(p.codigo);
+  }
+  const proximos = separados.filter((s) => ["nuevo", "preparando"].includes(s.estado) && horaDeCocinar(s) > t);
+  const proximoEn = proximos.length ? Math.ceil((Math.min(...proximos.map(horaDeCocinar)) - t) / MIN) : null;
+  const modo = sinVer.length ? "PARPADEO" : enPreparacion.length ? "FIJO" : "APAGADO";
+  return { modo, sinVer: sinVer.length, enPreparacion: enPreparacion.length, codigos: [...sinVer, ...enPreparacion], proximoEn };
+}
+
+// Botón del ESP32 (o /visto): "ya lo vi, lo estoy haciendo" → deja de parpadear
+function apagarLuz() {
+  const t = ahora();
+  let n = 0;
+  for (const s of separados) {
+    if (s.estado === "nuevo" && horaDeCocinar(s) <= t && !s.vistoLuz) {
+      s.vistoLuz = true;
+      s.estado = "preparando";
+      n++;
+    }
+  }
+  for (const c of clientes.values()) {
+    if (c.pedido && c.pedido.estado === "recibido" && !c.pedido.vistoLuz) {
+      c.pedido.vistoLuz = true;
+      n++;
+    }
+  }
+  if (n) guardarEstado();
+  return n;
+}
+
+async function revisarSeparados() {
+  const t = ahora();
+  for (const s of separados) {
+    if (separadoActivo(s) && !s.alertado && t > s.llegada + MIN_NO_RECOGIDO * MIN) {
+      s.alertado = true;
+      await avisarEquipo(`⏰ ${s.nombre} no ha recogido el separado #${s.codigo} (${s.lista}). Iba a llegar a las ${fmtHoraTs(s.llegada)}.\n📱 wa.me/${s.telefono}`, EQUIPO, botonesSeparado(s));
+    }
+  }
+  // Limpieza: lo terminado hace más de 12 h se borra
+  separados = separados.filter((s) => separadoActivo(s) || t - s.actualizado < T.limpieza);
+}
+const relojSeparados = setInterval(() => revisarSeparados().catch((e) => console.error("Error en separados:", e.message)), 30 * 1000);
+relojSeparados.unref?.();
+
+const claveValida = (dada, clave) => {
+  if (!clave) return false;
+  const a = Buffer.from(String(dada || ""));
+  const b = Buffer.from(clave);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+};
+
+// Límite sencillo por IP para que nadie llene la cocina de pedidos falsos
+const intentosPorIp = new Map();
+function demasiadosIntentos(ip) {
+  const t = ahora();
+  const lista = (intentosPorIp.get(ip) || []).filter((x) => t - x < 10 * MIN);
+  lista.push(t);
+  intentosPorIp.set(ip, lista);
+  if (intentosPorIp.size > 5000) intentosPorIp.clear();
+  return lista.length > 20; // generoso: en la U muchos estudiantes salen por el mismo WiFi (misma IP)
+}
+
 // ======================= GUARDADO EN DISCO =======================
 // Clientes, pedidos y códigos se guardan en un archivo para que un reinicio de Railway no los borre.
 // En Railway: crea un Volume y móntalo (ej. en /data); el bot usa esa carpeta solo (RAILWAY_VOLUME_MOUNT_PATH).
@@ -2846,6 +3171,7 @@ function guardarEstado() {
       vistos: [...vistos],
       memesVistosPorCliente: [...memesVistosPorCliente],
       rondaDeMensaje: [...rondaDeMensaje].slice(-3000),
+      separados,
     });
     if (json === ultimoGuardado) return;
     fs.mkdirSync(CARPETA_DATOS, { recursive: true });
@@ -2882,7 +3208,8 @@ function cargarEstado() {
   for (const id of d.agotados || []) if (PRODUCTOS[id]) agotados.add(id);
   for (const id of d.vistos || []) vistos.add(id);
   for (const [id, ronda] of d.rondaDeMensaje || []) rondaDeMensaje.set(id, ronda);
-  contador = Math.max(Number(d.contador) || 0, ...porCodigo.keys(), 0);
+  separados = Array.isArray(d.separados) ? d.separados : [];
+  contador = Math.max(Number(d.contador) || 0, ...porCodigo.keys(), ...separados.map((x) => Number(x.codigo) || 0), 0);
   ultimoGuardado = "";
   const activos = [...clientes.values()].filter((c) => c.pedido && ["recibido", "en_camino"].includes(c.pedido.estado)).length;
   console.log(`Estado recuperado: ${clientes.size} conversación(es), ${activos} pedido(s) activo(s), último código #${contador}`);
@@ -2919,7 +3246,57 @@ app.use((req, _res, next) => {
   next();
 });
 
-app.get("/", (_req, res) => res.send(`${MARCA}: bot activo`));
+// Página para separar pedidos (carpeta web/)
+const CARPETA_WEB = path.join(path.dirname(fileURLToPath(import.meta.url)), "web");
+app.set("trust proxy", 1); // Railway (un proxy) pone la IP real del visitante en x-forwarded-for
+app.get("/salud", (_req, res) => res.send(`${MARCA}: bot activo`));
+app.use(express.static(CARPETA_WEB, { maxAge: "5m" }));
+
+app.get("/api/menu", (_req, res) => res.json(datosMenuWeb()));
+app.post("/api/separar", (req, res) => {
+  if (demasiadosIntentos(req.ip)) return res.status(429).json({ error: "Muchos intentos seguidos. Espera unos minutos 🙏" });
+  const r = crearSeparado(req.body, req.ip);
+  if (r.error) return res.status(400).json({ error: r.error });
+  res.json({ token: r.separado.token, ...estadoPublico(r.separado) });
+});
+app.get("/api/separado/:token", (req, res) => {
+  const s = separados.find((x) => x.token === String(req.params.token));
+  if (!s) return res.status(404).json({ error: "No encontré ese pedido." });
+  res.json(estadoPublico(s));
+});
+
+// ESP32: pregunta cada pocos segundos. Respuesta en texto plano para que el código del ESP32 sea simple:
+//   "PARPADEO 2"  /  "FIJO 1"  /  "APAGADO 0"
+app.get("/esp32", (req, res) => {
+  if (!CLAVE_ESP32) return res.status(503).type("text").send("FALTA_CLAVE");
+  if (!claveValida(req.query.clave, CLAVE_ESP32)) return res.status(401).type("text").send("CLAVE_MALA");
+  const l = estadoLuz();
+  res.type("text").send(`${l.modo} ${l.sinVer + l.enPreparacion}`);
+});
+// Botón del ESP32: "ya lo vi"
+app.post("/esp32/visto", (req, res) => {
+  if (!claveValida(req.query.clave, CLAVE_ESP32) && !claveValida(req.query.clave, CLAVE_COCINA_WEB)) return res.status(401).type("text").send("CLAVE_MALA");
+  apagarLuz();
+  const l = estadoLuz();
+  res.type("text").send(`${l.modo} ${l.sinVer + l.enPreparacion}`);
+});
+// Para la pantalla de cocina (cocina.html): todo en JSON
+app.get("/api/cocina", (req, res) => {
+  if (!claveValida(req.query.clave, CLAVE_COCINA_WEB)) return res.status(401).json({ error: "Clave incorrecta" });
+  res.json({
+    luz: estadoLuz(),
+    separados: separados.filter(separadoActivo).map((s) => ({ ...estadoPublico(s), telefono: s.telefono, cocinarA: fmtHoraTs(horaDeCocinar(s)), tocaCocinar: horaDeCocinar(s) <= ahora() })),
+  });
+});
+app.post("/api/cocina/:codigo/:accion", async (req, res) => {
+  if (!claveValida(req.query.clave, CLAVE_COCINA_WEB)) return res.status(401).json({ error: "Clave incorrecta" });
+  const accion = { listo: "listo", entregado: "entregado", cancelar: "cancelar" }[req.params.accion];
+  if (!accion) return res.status(400).json({ error: "Acción desconocida" });
+  const hecho = await comandoSeparado(accion, String(req.params.codigo), async () => true);
+  if (hecho === false) return res.status(404).json({ error: "No encontré ese separado" });
+  guardarEstado();
+  res.json({ ok: true });
+});
 
 app.get("/webhook", (req, res) => {
   if (req.query["hub.mode"] === "subscribe" && req.query["hub.verify_token"] === VERIFY_TOKEN) {
