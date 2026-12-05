@@ -10,6 +10,7 @@ La página se queda mostrando cómo va su pedido (separado → en cocina → lis
 
 - Cocina recibe el aviso por WhatsApp con botones **✅ Listo** / **❌ Cancelar**.
 - La comida **no se empieza al tiro**: se empieza `minutosPreparacion` antes de que llegue (así no se enfría si se demora, y no espera si llega a tiempo).
+- **Cupos por franja:** la página no acepta más de `cuposPorFranja` separados (por defecto 3) que haya que empezar a cocinar en la misma franja de `minutosFranja` (10 min). Así no se promete más de lo que una persona alcanza a freír y queda espacio para los del mostrador. Los botones llenos dicen "lleno"; un pedido de más de `unidadesPedidoGrande` unidades ocupa 2 cupos.
 - Ajustes en `menu.js` → `separar` (minutos de preparación, opciones de llegada, límites).
 - El logo está en `web/logo.jpg`.
 

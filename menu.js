@@ -274,6 +274,12 @@ export const NEGOCIO = {
     maximoPorPersona: 2, // pedidos separados sin recoger por celular
     maximoUnidades: 15, // más que esto: que escriban por WhatsApp
     minutosNoRecogido: 40, // si pasan estos minutos después de la hora de llegada, avisa a cocina
+    // CUPOS: máximo de separados de la página que hay que EMPEZAR A COCINAR en cada franja de minutos.
+    // Con ~20 pedidos por hora en total (1 cada 3 min), 3 cada 10 min deja espacio a los que piden en el local.
+    // Si ves que da para más, súbelo; si te ahogas, bájalo. 0 = sin límite.
+    minutosFranja: 10,
+    cuposPorFranja: 3,
+    unidadesPedidoGrande: 4, // un pedido con más unidades que esto ocupa 2 cupos
   },
 
   // Tiempos (en minutos)
