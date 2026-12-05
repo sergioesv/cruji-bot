@@ -64,6 +64,21 @@
   .enviar { width:100%; padding:16px; border:none; border-radius:12px; background:#ff6a00; color:#fff; font-size:1.1rem; font-weight:900; cursor:pointer; }
   .enviar:disabled { background:#3a3a3a; color:#888; }
   #toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#51cf66; color:#000; padding:12px 18px; border-radius:12px; font-weight:800; display:none; z-index:9; max-width:90%; }
+  .ayuda { color:#aaa; font-size:.9rem; margin:4px 4px 8px; line-height:1.4; }
+  .inv-prod { background:#222; border-radius:14px; padding:10px 12px; margin-bottom:10px; }
+  .inv-prod.fuera { box-shadow:inset 4px 0 0 #ff4d4d; }
+  .inv-cab { display:flex; align-items:center; gap:8px; margin-bottom:4px; font-size:1.05rem; }
+  .inv-aviso { font-size:.75rem; color:#ff8a8a; background:#3a1d1d; padding:2px 8px; border-radius:999px; }
+  .inv-fila { display:flex; align-items:center; gap:6px; padding:6px 0; border-top:1px solid #2c2c2c; }
+  .inv-fila.fuera .inv-nombre { color:#ff8a8a; text-decoration:line-through; }
+  .inv-nombre { flex:1; font-weight:700; }
+  .inv-b { background:#333; color:#fff; border:none; border-radius:8px; padding:9px 12px; font-size:1rem; font-weight:800; cursor:pointer; }
+  .inv-b.quitar { background:transparent; color:#888; padding:9px 6px; }
+  input.inv-cant { width:64px; margin:0; text-align:center; padding:8px 4px; }
+  .inv-estado { border:none; border-radius:8px; padding:9px 10px; font-weight:800; cursor:pointer; min-width:98px; }
+  .inv-estado.si { background:#1f3d26; color:#bff5c9; } .inv-estado.no { background:#4a1f1f; color:#ffb0b0; }
+  .inv-nuevo { display:flex; gap:6px; margin-top:6px; }
+  .inv-nuevo input { margin:0; flex:1; }
   .oculto { display:none !important; }
 </style>
 </head>
@@ -78,7 +93,7 @@
   <h1>Cocina</h1>
   <button id="visto">💡 Ya lo vi</button>
 </header>
-<nav><button id="tCola" class="sel">🍳 Cola</button><button id="tCaja">➕ Pedido de caja</button></nav>
+<nav><button id="tCola" class="sel">🍳 Cola</button><button id="tCaja">➕ Caja</button><button id="tInv">📦 Inventario</button></nav>
 
 <main id="vCola"><div class="vacio">Cargando…</div></main>
 
@@ -91,6 +106,10 @@
     <label><input type="checkbox" id="cPagado"> Ya pagó</label>
     <button class="enviar" id="cEnviar" disabled>Enviar a cocina</button>
   </div>
+</main>
+<main id="vInv" class="oculto">
+  <p class="ayuda">Escribe lo que <b>hay</b>. Cada venta descuenta sola y, cuando algo llega a 0, deja de ofrecerse en la página, la caja y el WhatsApp. Lo que no quieras contar (ej. papas), déjalo vacío y solo márcalo <b>Hay / Se acabó</b>.</p>
+  <div id="inv"><div class="vacio">Cargando…</div></div>
 </main>
 <div id="toast"></div>
 
@@ -117,12 +136,15 @@ function pitar(veces = 2, frec = 880) {
 
 // ---------- Pestañas ----------
 function pestana(cual) {
-  $("tCola").classList.toggle("sel", cual === "cola"); $("tCaja").classList.toggle("sel", cual === "caja");
-  $("vCola").classList.toggle("oculto", cual !== "cola"); $("vCaja").classList.toggle("oculto", cual !== "caja");
-  if (cual === "caja" && !menu) cargarMenu();
+  for (const [t, v, n] of [["tCola", "vCola", "cola"], ["tCaja", "vCaja", "caja"], ["tInv", "vInv", "inv"]]) {
+    $(t).classList.toggle("sel", cual === n); $(v).classList.toggle("oculto", cual !== n);
+  }
+  if (cual === "caja") cargarMenu(); // se recarga: pudo cambiar lo que hay
+  if (cual === "inv") cargarInventario();
 }
 $("tCola").onclick = () => pestana("cola");
 $("tCaja").onclick = () => pestana("caja");
+$("tInv").onclick = () => pestana("inv");
 
 // ---------- Cola ----------
 const fotosAbiertas = new Set();
@@ -314,6 +336,73 @@ $("cEnviar").onclick = async () => {
   pestana("cola");
   cargarCola();
 };
+
+// ---------- Inventario ----------
+let inventario = null;
+async function cambiarInv(datos) {
+  const r = await fetch("/api/cocina/inventario" + q, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(datos) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) { toast(d.error || "No se pudo", "#ff6b6b"); return; }
+  inventario = d; pintarInventario();
+}
+async function cargarInventario() {
+  const r = await fetch("/api/cocina/inventario" + q);
+  if (!r.ok) return;
+  inventario = await r.json(); pintarInventario();
+}
+// Fila: nombre · [−] [cantidad] [+] · Hay/Se acabó · (✕ si es sabor)
+function filaInv(id, sabor, item) {
+  const f = el("div", "inv-fila" + (item.agotado || item.cantidad === 0 ? " fuera" : ""));
+  f.appendChild(el("span", "inv-nombre", sabor || "Cantidad"));
+  const menos = el("button", "inv-b", "−");
+  const cant = el("input"); cant.type = "number"; cant.inputMode = "numeric"; cant.min = 0; cant.placeholder = "—";
+  cant.value = item.cantidad == null ? "" : item.cantidad; cant.className = "inv-cant";
+  const mas = el("button", "inv-b", "+");
+  menos.onclick = () => item.cantidad != null && item.cantidad > 0 && cambiarInv({ accion: "sumar", id, sabor, n: -1 });
+  mas.onclick = () => cambiarInv({ accion: "sumar", id, sabor, n: 1 });
+  cant.onchange = () => cambiarInv({ accion: "fijar", id, sabor, n: cant.value === "" ? null : Number(cant.value) });
+  const estado = el("button", "inv-estado " + (item.agotado || item.cantidad === 0 ? "no" : "si"), item.agotado || item.cantidad === 0 ? "🚫 Se acabó" : "✅ Hay");
+  estado.onclick = () => cambiarInv({ accion: item.agotado || item.cantidad === 0 ? "hay" : "agotar", id, sabor });
+  f.append(menos, cant, mas, estado);
+  if (sabor) {
+    const x = el("button", "inv-b quitar", "✕");
+    x.onclick = () => confirm(`¿Quitar el sabor ${sabor}?`) && cambiarInv({ accion: "quitarSabor", id, sabor });
+    f.appendChild(x);
+  }
+  return f;
+}
+function pintarInventario() {
+  const cont = $("inv"); cont.innerHTML = "";
+  const grupos = [["bebida", "🥤 Bebidas"], ["comida", "🍟 Comida"], ["adicion", "➕ Adiciones"]];
+  for (const [tipo, titulo] of grupos) {
+    const lista = inventario.productos.filter((p) => p.tipo === tipo);
+    if (!lista.length) continue;
+    cont.appendChild(el("div", "titulo-seccion", titulo));
+    for (const p of lista) {
+      const t = el("div", "inv-prod" + (!p.disponible ? " fuera" : ""));
+      const cab = el("div", "inv-cab");
+      cab.appendChild(el("b", null, p.nombre));
+      if (!p.disponible) cab.appendChild(el("span", "inv-aviso", "no se está ofreciendo"));
+      t.appendChild(cab);
+      if (p.sabores.length) {
+        // Producto con sabores: se maneja cada sabor; el producto se agota solo si no queda ninguno
+        for (const sb of p.sabores) t.appendChild(filaInv(p.id, sb.nombre, sb));
+      } else {
+        t.appendChild(filaInv(p.id, "", { cantidad: p.cantidad, agotado: p.agotado }));
+      }
+      if (tipo === "bebida" || p.sabores.length) {
+        const nuevo = el("div", "inv-nuevo");
+        const inp = el("input"); inp.placeholder = p.id === "salchipapa_doble" ? "Agregar combinación" : "Agregar sabor (ej: Uva)"; inp.maxLength = 30;
+        const b = el("button", "inv-b", "Agregar");
+        const agregar = () => inp.value.trim() && cambiarInv({ accion: "agregarSabor", id: p.id, sabor: inp.value.trim() });
+        b.onclick = agregar; inp.onkeydown = (e) => e.key === "Enter" && agregar();
+        nuevo.append(inp, b);
+        t.appendChild(nuevo);
+      }
+      cont.appendChild(t);
+    }
+  }
+}
 
 cargarCola();
 setInterval(cargarCola, 4000);

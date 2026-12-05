@@ -162,7 +162,7 @@ export const PRODUCTOS = {
     precio: 3000,
     categoria: "🥤 Bebidas",
     alias: ["postobon", "gaseosa", "gaseosas", "colombiana", "manzana", "uva", "naranja", "pepsi"],
-    opciones: ["Colombiana", "Manzana", "Uva", "Naranja"], // ⚠️ ajusta a los sabores que tienes
+    opciones: ["Colombiana", "Manzana", "Uva", "Naranja"], // sabores iniciales: se cambian en la pantalla de cocina → 📦 Inventario
     enLista: false,
   },
   cifrut: {
@@ -284,6 +284,11 @@ export const NEGOCIO = {
     minutosFranja: 10,
     cuposPorFranja: 3,
     unidadesPedidoGrande: 4, // un pedido con más unidades que esto ocupa 2 cupos
+  },
+
+  // INVENTARIO: se maneja en la pantalla de cocina → 📦 Inventario (sabores, cantidades, hay / se acabó).
+  inventario: {
+    avisarCuandoQuedan: 3, // avisa por WhatsApp al equipo cuando quedan estas unidades (0 = no avisar)
   },
 
   // Tiempos (en minutos)
