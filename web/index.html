@@ -5,7 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0b0b0d">
 <link rel="icon" href="logo.jpg">
-<title>Separa tu pedido</title>
+<title>Papayán · Salchipapas en Popayán · Separa tu pedido</title>
+<meta name="description" content="Papayán: salchipapa, lomo papa, chori papa, pollo papa y burritos en la Carrera 3 # 3-21, Popayán. Sepáralo en línea y recógelo calientico, sin hacer fila.">
+<meta property="og:title" content="Papayán · Salchipapas en Popayán">
+<meta property="og:description" content="Sepáralo en línea y recógelo calientico, sin hacer fila.">
+<meta property="og:image" content="/logo.jpg">
+<!--DATOS_GOOGLE-->
 <style>
   :root { --fondo:#0b0b0d; --tinta:#fff4e6; --suave:#b9a99a; --marca:#ff6a00; --marca2:#ffb703; --cian:#4d8dff; --ok:#5cf27a; --borde:#2a2420; --tarjeta:#16130f; }
   * { box-sizing:border-box; }
@@ -13,7 +18,7 @@
   header { text-align:center; padding:14px 16px 4px; background:radial-gradient(circle at 50% 40%, #2a1306 0%, var(--fondo) 70%); }
   header img { width:min(240px, 62vw); height:auto; display:block; margin:0 auto; }
   header p { margin:6px 0 0; color:var(--cian); text-shadow:0 0 8px rgba(77,141,255,.6); font-weight:600; }
-  main { max-width:520px; margin:0 auto; padding:8px 16px 150px; }
+  main { max-width:520px; margin:0 auto; padding:8px 16px 24px; }
   h2 { font-size:.95rem; margin:24px 0 10px; color:var(--marca2); text-transform:uppercase; letter-spacing:.06em; text-shadow:0 0 8px rgba(255,183,3,.45); }
   .aviso { background:#2b1a05; border:1px solid var(--marca2); color:var(--marca2); padding:12px; border-radius:12px; margin-top:12px; }
   .prod { background:var(--tarjeta); border:1px solid var(--borde); border-radius:14px; padding:12px; margin-bottom:10px; }
@@ -54,6 +59,13 @@
   .pasos div.hecho { color:var(--ok); font-weight:700; text-shadow:0 0 8px rgba(92,242,122,.5); }
   .caja { background:var(--tarjeta); border:1px solid var(--borde); border-radius:14px; padding:14px; text-align:left; margin-top:14px; }
   .oculto { display:none !important; }
+  .pie { max-width:520px; margin:0 auto; padding:8px 16px 150px; display:flex; gap:14px; align-items:flex-start; color:var(--suave); font-size:.95rem; border-top:1px solid var(--borde); padding-top:20px; }
+  .pie-logo { width:64px; height:auto; border-radius:10px; flex:none; }
+  .pie b { color:var(--tinta); font-size:1.05rem; }
+  .pie a { color:var(--cian); }
+  .pie-botones { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+  .pie-botones a { display:inline-flex; align-items:center; min-height:44px; padding:0 14px; border-radius:999px; border:1px solid #3a332d; color:var(--tinta); text-decoration:none; font-weight:600; }
+  body.con-estado .pie { padding-bottom:40px; }
   a { color:var(--cian); }
 </style>
 </head>
@@ -103,6 +115,17 @@
   </div>
 </main>
 
+<footer class="pie" id="pie">
+  <img src="logo.jpg" alt="" class="pie-logo">
+  <div>
+    <b id="pieNombre">Papayán</b>
+    <div id="pieDireccion"></div>
+    <div id="pieTelefono"></div>
+    <div id="pieHorario"></div>
+    <div class="pie-botones" id="pieBotones"></div>
+  </div>
+</footer>
+
 <div class="barra" id="barra">
   <div>
     <p class="error" id="error"></p>
@@ -121,10 +144,10 @@ let sondeo = null;
 async function cargar() {
   const r = await fetch("/api/menu");
   menu = await r.json();
-  document.title = `Separa tu pedido · ${menu.marca}`;
   $("logo").alt = menu.marca;
   if (!menu.abierto) { $("cerrado").textContent = menu.mensajeCerrado; $("cerrado").classList.remove("oculto"); }
   if (menu.nequi) $("pagoNequi").textContent = " (efectivo o Nequi)";
+  pintarPie();
   pintarProductos();
   pintarLlegada();
   $("nombre").value = localStorage.getItem("nombre") || "";
@@ -233,6 +256,26 @@ function pintarProductos() {
   }
 }
 
+// Pie con nombre, dirección, teléfono y horario: iguales a Google Maps
+function pintarPie() {
+  $("pieNombre").textContent = menu.marca;
+  $("pieDireccion").textContent = menu.direccionLocal ? "📍 " + menu.direccionLocal : "";
+  const tel = menu.telefono ? menu.telefono.replace(/^57(?=\d{10}$)/, "") : "";
+  $("pieTelefono").innerHTML = "";
+  if (tel) {
+    const a = document.createElement("a");
+    a.href = "tel:+57" + tel;
+    a.textContent = "📞 " + tel.replace(/(\d{3})(\d{3})(\d{4})/, "$1 $2 $3");
+    $("pieTelefono").appendChild(a);
+  }
+  $("pieHorario").textContent = menu.horario ? "🕒 " + menu.horario : "";
+  const bs = $("pieBotones");
+  bs.innerHTML = "";
+  const boton = (txt, href) => { const a = document.createElement("a"); a.textContent = txt; a.href = href; a.target = "_blank"; a.rel = "noopener"; bs.appendChild(a); };
+  if (menu.enlaceMaps) { boton("🗺️ Cómo llegar", menu.enlaceMaps); boton("⭐ Déjanos tu reseña", menu.enlaceMaps); }
+  if (tel) boton("💬 WhatsApp", "https://wa.me/57" + tel);
+}
+
 function pintarLlegada() {
   const cont = $("llegada");
   cont.innerHTML = "";
@@ -336,6 +379,7 @@ function pintarEstado(d) {
 function mostrarEstado(token, datos) {
   $("vistaPedido").classList.add("oculto");
   $("barra").classList.add("oculto");
+  document.body.classList.add("con-estado");
   $("vistaEstado").classList.remove("oculto");
   window.scrollTo(0, 0);
   if (datos) pintarEstado(datos);
@@ -361,6 +405,7 @@ $("otroPedido").onclick = (e) => {
   $("vistaEstado").classList.add("oculto");
   $("vistaPedido").classList.remove("oculto");
   $("barra").classList.remove("oculto");
+  document.body.classList.remove("con-estado");
   cargar();
 };
 

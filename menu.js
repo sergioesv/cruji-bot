@@ -242,6 +242,14 @@ export const NEGOCIO = {
   nequi: "3026801968", // ⚠️ número de Nequi del negocio, ej: "3001234567". Vacío = solo efectivo. Con número, el bot ofrece botones Nequi / Efectivo
   nequiTitular: "sergio", // a nombre de quién está el Nequi, ej: "Sergio E." (el cliente lo ve al transferir y confía más)
   telefono: "3026801968", // número para llamar si hay una urgencia
+
+  // ---------- PÁGINA WEB Y GOOGLE ----------
+  // Deben ser IGUALES a los del Perfil de Negocio de Google (así Google conecta la página con el pin de Maps)
+  telefonoPublico: "3108443874", // el que sale en Google Maps
+  horarioTexto: "", // ⚠️ ej: "Todos los días de 4 p. m. a 11 p. m." (igual que en Google)
+  enlaceGoogleMaps: "https://maps.app.goo.gl/fUrcj5piXEejk2mH7", // botón "Cómo llegar / Déjanos tu reseña"
+  ciudad: "Popayán",
+  departamento: "Cauca",
   direccionLocal: "Carrera 3 # 3-21, Popayán", // si se puede recoger en el local, pon la dirección; vacío = solo domicilio
 
   imagenMenu: "", // enlace público a una foto del menú (opcional)
