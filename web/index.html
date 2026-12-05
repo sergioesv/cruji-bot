@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b0b0d">
+<link rel="icon" href="logo.jpg">
+<title>Separa tu pedido</title>
+<style>
+  :root { --fondo:#0b0b0d; --tinta:#fff4e6; --suave:#b9a99a; --marca:#ff6a00; --marca2:#ffb703; --cian:#2ee6e6; --ok:#5cf27a; --borde:#2a2420; --tarjeta:#16130f; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--fondo); color:var(--tinta); }
+  header { text-align:center; padding:14px 16px 4px; background:radial-gradient(circle at 50% 40%, #2a1306 0%, var(--fondo) 70%); }
+  header img { width:min(240px, 62vw); height:auto; display:block; margin:0 auto; }
+  header p { margin:6px 0 0; color:var(--cian); text-shadow:0 0 8px rgba(46,230,230,.6); font-weight:600; }
+  main { max-width:520px; margin:0 auto; padding:8px 16px 150px; }
+  h2 { font-size:.95rem; margin:24px 0 10px; color:var(--marca2); text-transform:uppercase; letter-spacing:.06em; text-shadow:0 0 8px rgba(255,183,3,.45); }
+  .aviso { background:#2b1a05; border:1px solid var(--marca2); color:var(--marca2); padding:12px; border-radius:12px; margin-top:12px; }
+  .prod { background:var(--tarjeta); border:1px solid var(--borde); border-radius:14px; padding:12px; margin-bottom:10px; }
+  .fila { display:flex; align-items:center; gap:10px; }
+  .prod .info { flex:1; }
+  .prod b { display:block; }
+  .prod small { color:var(--suave); }
+  .precio { font-weight:700; color:var(--marca2); }
+  .cant { display:flex; align-items:center; gap:6px; }
+  .cant button { width:40px; height:40px; border-radius:50%; border:none; background:var(--marca); color:#fff; font-size:1.3rem; cursor:pointer; box-shadow:0 0 10px rgba(255,106,0,.55); }
+  .cant button:disabled { background:#3a332d; box-shadow:none; color:#777; }
+  .cant span { min-width:22px; text-align:center; font-weight:700; }
+  select, input { width:100%; padding:12px; border-radius:10px; border:1px solid var(--borde); font-size:1rem; background:#1d1915; color:var(--tinta); }
+  input:focus, select:focus { outline:none; border-color:var(--cian); box-shadow:0 0 0 2px rgba(46,230,230,.25); }
+  .opcion { margin-top:8px; }
+  .agotado { opacity:.45; }
+  .chips { display:flex; flex-wrap:wrap; gap:8px; }
+  .chips button { padding:10px 14px; border-radius:999px; border:1px solid #3a332d; background:var(--tarjeta); color:var(--tinta); font-size:.95rem; cursor:pointer; }
+  .chips button.sel { border-color:var(--cian); color:var(--cian); box-shadow:0 0 10px rgba(46,230,230,.5); }
+  label { display:block; margin:10px 0 4px; font-weight:600; }
+  .barra { position:fixed; left:0; right:0; bottom:0; background:rgba(11,11,13,.96); border-top:1px solid var(--borde); padding:12px 16px calc(12px + env(safe-area-inset-bottom)); }
+  .barra div { max-width:520px; margin:0 auto; }
+  .grande { width:100%; padding:16px; border:none; border-radius:14px; background:linear-gradient(90deg,var(--marca),#ff3d00); color:#fff; font-size:1.15rem; font-weight:800; cursor:pointer; box-shadow:0 0 18px rgba(255,106,0,.6); }
+  .grande:disabled { background:#3a332d; color:#888; box-shadow:none; }
+  .error { color:#ff6b6b; margin:0 0 8px; font-weight:600; min-height:1em; }
+  .estado { text-align:center; padding:12px 8px; }
+  .estado .icono { font-size:4rem; }
+  .estado h2 { color:var(--tinta); font-size:1.5rem; text-transform:none; letter-spacing:0; text-shadow:none; }
+  .codigo { font-size:2.6rem; font-weight:800; color:var(--cian); text-shadow:0 0 12px rgba(46,230,230,.7); }
+  .pasos { display:flex; justify-content:space-between; margin:22px 0; }
+  .pasos div { flex:1; text-align:center; font-size:.85rem; color:#5d544c; }
+  .pasos div.hecho { color:var(--ok); font-weight:700; text-shadow:0 0 8px rgba(92,242,122,.5); }
+  .caja { background:var(--tarjeta); border:1px solid var(--borde); border-radius:14px; padding:14px; text-align:left; margin-top:14px; }
+  .oculto { display:none !important; }
+  a { color:var(--cian); }
+</style>
+</head>
+<body>
+<header>
+  <img src="logo.jpg" alt="" id="logo">
+  <p>Sepáralo antes y llega a recogerlo calientico 🔥</p>
+</header>
+
+<main id="vistaPedido">
+  <div id="cerrado" class="aviso oculto"></div>
+  <h2>1. ¿Qué quieres?</h2>
+  <div id="productos">Cargando menú…</div>
+
+  <h2>2. ¿En cuánto llegas?</h2>
+  <div class="chips" id="llegada"></div>
+  <p><small id="explicaLlegada" style="color:var(--suave)"></small></p>
+
+  <h2>3. Tus datos</h2>
+  <label for="nombre">Nombre</label>
+  <input id="nombre" autocomplete="given-name" maxlength="40" placeholder="Ej: Laura">
+  <label for="telefono">Celular</label>
+  <input id="telefono" inputmode="numeric" autocomplete="tel" maxlength="13" placeholder="300 123 4567">
+  <p><small style="color:var(--suave)">Pagas al recoger<span id="pagoNequi"></span>.</small></p>
+</main>
+
+<main id="vistaEstado" class="oculto">
+  <div class="estado">
+    <div class="icono" id="estIcono">⏳</div>
+    <div>Tu pedido</div>
+    <div class="codigo" id="estCodigo">#</div>
+    <h2 id="estTitulo"></h2>
+    <p id="estTexto"></p>
+    <div class="pasos">
+      <div id="p1">✔ Separado</div><div id="p2">🔥 En cocina</div><div id="p3">✅ Listo</div>
+    </div>
+    <div class="caja">
+      <div id="estLista"></div>
+      <div style="margin-top:6px"><b>Total: <span id="estTotal"></span></b> · pagas al recoger</div>
+      <div id="estDireccion" style="margin-top:6px"></div>
+    </div>
+    <p style="margin-top:18px"><small style="color:var(--suave)">Deja esta página abierta: se actualiza sola.</small></p>
+    <p><a href="#" id="otroPedido">Hacer otro pedido</a></p>
+  </div>
+</main>
+
+<div class="barra" id="barra">
+  <div>
+    <p class="error" id="error"></p>
+    <button class="grande" id="separar" disabled>Separar mi pedido</button>
+  </div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const pesos = (n) => "$" + Math.round(n).toLocaleString("es-CO");
+let menu = null;
+const carrito = {}; // id -> {cantidad, opcion}
+let llegaEn = null;
+let sondeo = null;
+
+async function cargar() {
+  const r = await fetch("/api/menu");
+  menu = await r.json();
+  document.title = `Separa tu pedido · ${menu.marca}`;
+  $("logo").alt = menu.marca;
+  if (!menu.abierto) { $("cerrado").textContent = menu.mensajeCerrado; $("cerrado").classList.remove("oculto"); }
+  if (menu.nequi) $("pagoNequi").textContent = " (efectivo o Nequi)";
+  pintarProductos();
+  pintarLlegada();
+  $("nombre").value = localStorage.getItem("nombre") || "";
+  $("telefono").value = localStorage.getItem("telefono") || "";
+  actualizarBoton();
+}
+
+function pintarProductos() {
+  const cont = $("productos");
+  cont.innerHTML = "";
+  let categoria = null;
+  for (const p of menu.productos) {
+    if (p.categoria !== categoria) {
+      categoria = p.categoria;
+      const h = document.createElement("h2");
+      h.textContent = categoria;
+      h.style.marginTop = "14px";
+      cont.appendChild(h);
+    }
+    const d = document.createElement("div");
+    d.className = "prod" + (p.agotado ? " agotado" : "");
+    const c = carrito[p.id] || { cantidad: 0, opcion: p.opciones[0] || "" };
+    d.innerHTML = `<div class="fila"><div class="info"><b></b><small></small><div class="precio"></div></div>
+      <div class="cant"><button aria-label="Quitar">−</button><span>0</span><button aria-label="Agregar">+</button></div></div>`;
+    d.querySelector("b").textContent = p.nombre;
+    d.querySelector("small").textContent = p.agotado ? "Agotado hoy" : p.descripcion;
+    d.querySelector(".precio").textContent = pesos(p.precio);
+    const [menos, mas] = d.querySelectorAll("button");
+    const num = d.querySelector("span");
+    num.textContent = c.cantidad;
+    menos.disabled = p.agotado || c.cantidad === 0;
+    mas.disabled = p.agotado;
+    let sel = null;
+    if (p.opciones.length && !p.agotado) {
+      sel = document.createElement("select");
+      sel.className = "opcion" + (c.cantidad ? "" : " oculto");
+      sel.setAttribute("aria-label", "Sabor de " + p.nombre);
+      for (const o of p.opciones) { const op = document.createElement("option"); op.textContent = o; sel.appendChild(op); }
+      sel.value = c.opcion;
+      sel.onchange = () => { carrito[p.id].opcion = sel.value; };
+      d.appendChild(sel);
+    }
+    const cambiar = (delta) => {
+      const actual = carrito[p.id] || { cantidad: 0, opcion: sel ? sel.value : "" };
+      actual.cantidad = Math.max(0, Math.min(15, actual.cantidad + delta));
+      carrito[p.id] = actual;
+      num.textContent = actual.cantidad;
+      menos.disabled = actual.cantidad === 0;
+      if (sel) sel.classList.toggle("oculto", actual.cantidad === 0);
+      actualizarBoton();
+    };
+    menos.onclick = () => cambiar(-1);
+    mas.onclick = () => cambiar(1);
+    cont.appendChild(d);
+  }
+}
+
+function pintarLlegada() {
+  const cont = $("llegada");
+  cont.innerHTML = "";
+  for (const m of menu.opcionesLlegada) {
+    const b = document.createElement("button");
+    b.textContent = m === 0 ? "Ya voy en camino" : `${m} min`;
+    b.className = llegaEn === m ? "sel" : "";
+    b.onclick = () => { llegaEn = m; pintarLlegada(); actualizarBoton(); };
+    cont.appendChild(b);
+  }
+  $("explicaLlegada").textContent = llegaEn == null ? "" :
+    llegaEn <= menu.minutosPreparacion ? "Lo empezamos a preparar apenas lo separes 🔥"
+    : `Lo empezamos a preparar ${menu.minutosPreparacion} min antes de que llegues, para que lo recibas recién hecho 🔥`;
+}
+
+function total() {
+  let t = 0, n = 0;
+  for (const p of menu.productos) { const c = carrito[p.id]; if (c && c.cantidad) { t += p.precio * c.cantidad; n += c.cantidad; } }
+  return { t, n };
+}
+
+function actualizarBoton() {
+  const { t, n } = total();
+  $("separar").textContent = n ? `Separar mi pedido · ${pesos(t)}` : "Separar mi pedido";
+  $("separar").disabled = !menu || !menu.abierto || !n;
+}
+
+$("separar").onclick = async () => {
+  $("error").textContent = "";
+  if (llegaEn == null) { $("error").textContent = "Elige en cuánto tiempo llegas."; return; }
+  const nombre = $("nombre").value.trim(), telefono = $("telefono").value.trim();
+  if (nombre.length < 2) { $("error").textContent = "Escribe tu nombre."; $("nombre").focus(); return; }
+  if (telefono.replace(/\D/g, "").length < 10) { $("error").textContent = "Escribe tu celular (10 números)."; $("telefono").focus(); return; }
+  const items = Object.entries(carrito).filter(([, c]) => c.cantidad > 0).map(([id, c]) => ({ id, cantidad: c.cantidad, opcion: c.opcion }));
+  $("separar").disabled = true;
+  $("separar").textContent = "Separando…";
+  try {
+    const r = await fetch("/api/separar", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ nombre, telefono, llegaEn, items }) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || "No se pudo separar. Intenta otra vez.");
+    localStorage.setItem("nombre", nombre);
+    localStorage.setItem("telefono", telefono);
+    localStorage.setItem("pedido", d.token);
+    mostrarEstado(d.token, d);
+  } catch (e) {
+    $("error").textContent = e.message;
+    actualizarBoton();
+  }
+};
+
+const TEXTOS = {
+  nuevo: ["⏳", "¡Separado!", (d) => `Te esperamos a las ${d.horaLlegada} ⏰ Lo empezamos a preparar justo antes de que llegues.`],
+  preparando: ["🔥", "Ya lo estamos preparando", (d) => `Te esperamos a las ${d.horaLlegada} ⏰`],
+  listo: ["✅", "¡Tu pedido está listo!", () => "Pasa a recogerlo: dices tu nombre o el número de arriba."],
+  entregado: ["🤝", "Entregado", () => "¡Gracias! Que lo disfrutes 💛"],
+  cancelado: ["😔", "Pedido cancelado", () => "Tuvimos que cancelarlo. Si quieres, haz otro pedido o escríbenos."],
+};
+
+let ultimoEstado = null;
+function pintarEstado(d) {
+  const [icono, titulo, texto] = TEXTOS[d.estado] || TEXTOS.nuevo;
+  $("estIcono").textContent = icono;
+  $("estCodigo").textContent = "#" + d.codigo;
+  $("estTitulo").textContent = titulo;
+  $("estTexto").textContent = texto(d);
+  $("estLista").textContent = d.lista;
+  $("estTotal").textContent = pesos(d.total);
+  $("estDireccion").textContent = d.direccionLocal ? "📍 " + d.direccionLocal : "";
+  const nivel = { nuevo: 1, preparando: 2, listo: 3, entregado: 3, cancelado: 0 }[d.estado] || 1;
+  ["p1", "p2", "p3"].forEach((id, i) => $(id).classList.toggle("hecho", i < nivel));
+  if (ultimoEstado && ultimoEstado !== "listo" && d.estado === "listo") {
+    if (navigator.vibrate) navigator.vibrate([300, 150, 300]);
+    try { const a = new AudioContext(), o = a.createOscillator(); o.connect(a.destination); o.frequency.value = 880; o.start(); o.stop(a.currentTime + 0.4); } catch (_) {}
+  }
+  ultimoEstado = d.estado;
+  if (["entregado", "cancelado"].includes(d.estado)) { clearInterval(sondeo); localStorage.removeItem("pedido"); }
+}
+
+function mostrarEstado(token, datos) {
+  $("vistaPedido").classList.add("oculto");
+  $("barra").classList.add("oculto");
+  $("vistaEstado").classList.remove("oculto");
+  window.scrollTo(0, 0);
+  if (datos) pintarEstado(datos);
+  const revisar = async () => {
+    try {
+      const r = await fetch("/api/separado/" + token);
+      if (r.status === 404) { clearInterval(sondeo); localStorage.removeItem("pedido"); return; }
+      pintarEstado(await r.json());
+    } catch (_) {}
+  };
+  clearInterval(sondeo);
+  sondeo = setInterval(revisar, 8000);
+  if (!datos) revisar();
+}
+
+$("otroPedido").onclick = (e) => {
+  e.preventDefault();
+  clearInterval(sondeo);
+  ultimoEstado = null;
+  for (const k in carrito) delete carrito[k];
+  llegaEn = null;
+  $("vistaEstado").classList.add("oculto");
+  $("vistaPedido").classList.remove("oculto");
+  $("barra").classList.remove("oculto");
+  cargar();
+};
+
+const guardado = localStorage.getItem("pedido");
+if (guardado) mostrarEstado(guardado);
+cargar().catch(() => { $("productos").textContent = "No pude cargar el menú. Recarga la página."; });
+</script>
+</body>
+</html>

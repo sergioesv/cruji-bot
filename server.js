@@ -2302,6 +2302,8 @@ const AYUDA = () => `🤖 COMANDOS ${MARCA.toUpperCase()}
 /demora 50 · /demora normal → tiempo de entrega
 /cerrar · /abrir → pausar o reanudar pedidos
 /pedidos → pedidos y clientes pendientes
+/listo 7 → (separado de la página) ya está listo: el estudiante lo ve en la página
+/visto → apaga la luz del ESP32 (igual que el botón del ESP32)
 /borrarmemoria si → borra todas las conversaciones y pedidos guardados (empieza de cero)
 
 ⚠️ Escríbele algo al bot cada día (por ejemplo /abrir al empezar): WhatsApp solo deja que el bot te mande avisos si le escribiste en las últimas 24 horas.`;
@@ -2396,6 +2398,11 @@ async function comandoEquipo(a, texto) {
     return { c, p };
   };
 
+  if (["listo", "salio", "entregado", "cancelar", "visto", "luz"].includes(cmd)) {
+    const hecho = await comandoSeparado(cmd, arg, responderA);
+    if (hecho !== false) return hecho;
+  }
+
   switch (cmd) {
     case "ayuda":
     case "comandos":
@@ -2434,6 +2441,7 @@ async function comandoEquipo(a, texto) {
       porCodigo.clear();
       memesVistosPorCliente.clear();
       rondaDeMensaje.clear();
+      separados = [];
       contador = 0;
       guardarEstado();
       console.log(`Memoria borrada desde ${a}: ${cuantos} conversación(es)`);
@@ -2552,6 +2560,9 @@ async function comandoEquipo(a, texto) {
           activos.push(`#${c.pedido.codigo} ${estadoLegible(c.pedido)} (${minutosDesde(c.pedido.ts)} min)${pago} — ${c.pedido.lista}`);
         }
         if (c.humano) esperando.push(`#${c.codigo} ${c.humano.esperandoDesde ? `esperando hace ${minutosDesde(c.humano.esperandoDesde)} min` : "atendido"} — ${c.humano.motivo}`);
+      }
+      for (const s of separados.filter(separadoActivo)) {
+        activos.push(`#${s.codigo} 🧾 web ${s.estado === "listo" ? "listo, esperando que lo recojan" : s.estado} — ${s.nombre} llega ${fmtHoraTs(s.llegada)} — ${s.lista}`);
       }
       return responderA(
         `📋 PEDIDOS ACTIVOS\n${activos.join("\n") || "Ninguno"}\n\n🙋 CON UNA PERSONA\n${esperando.join("\n") || "Ninguno"}\n\nAgotados: ${
@@ -2825,6 +2836,238 @@ async function manejarArchivo(c, m) {
   });
 }
 
+// ======================= SEPARAR DESDE LA PÁGINA WEB + LUZ ESP32 =======================
+// El estudiante entra a la página, elige, dice en cuánto llega y toca "Separar". Paga al recoger.
+// Cocina recibe el aviso por WhatsApp y la luz del ESP32 se prende cuando toca empezar a cocinar
+// (hora de llegada − minutos de preparación): ni se demora cuando llega, ni se enfría esperando.
+const SEP = NEGOCIO.separar || {};
+const SEPARAR_ACTIVO = SEP.activo !== false;
+const MIN_PREPARACION = Number(SEP.minutosPreparacion) || 8;
+const OPCIONES_LLEGADA = (SEP.opcionesLlegada || [0, 10, 15, 20, 30, 45, 60]).map(Number).filter((n) => n >= 0 && n <= 180);
+const MAX_ACTIVOS_POR_PERSONA = Number(SEP.maximoPorPersona) || 2;
+const MAX_UNIDADES_WEB = Number(SEP.maximoUnidades) || 15;
+const MIN_NO_RECOGIDO = Number(SEP.minutosNoRecogido) || 40; // pasa la hora de llegada + esto: se avisa a cocina
+const CLAVE_ESP32 = String(env.ESP32_CLAVE || "").trim();
+const CLAVE_COCINA_WEB = String(env.COCINA_CLAVE || env.ESP32_CLAVE || "").trim();
+
+let separados = []; // pedidos separados desde la página (se guardan en estado.json)
+const separadoPorCodigo = (n) => separados.find((s) => s.codigo === Number(n));
+const separadoActivo = (s) => ["nuevo", "preparando", "listo"].includes(s.estado);
+// Momento en que cocina debe empezar a prepararlo
+const horaDeCocinar = (s) => s.llegada - MIN_PREPARACION * MIN;
+const fmtHoraTs = (ts) =>
+  new Intl.DateTimeFormat("es-CO", { timeZone: "America/Bogota", hour: "numeric", minute: "2-digit", hour12: true }).format(new Date(ts));
+
+function datosMenuWeb() {
+  const productos = IDS.map((id) => {
+    const p = PRODUCTOS[id];
+    return {
+      id,
+      nombre: p.nombre,
+      precio: Number(p.precio) || 0,
+      categoria: p.categoria || "",
+      descripcion: p.descripcion || "",
+      opciones: p.opciones || [],
+      agotado: agotados.has(id),
+    };
+  });
+  return {
+    marca: MARCA,
+    emoji: EMOJI,
+    lema: LEMA,
+    abierto: abierto() && SEPARAR_ACTIVO,
+    mensajeCerrado: !SEPARAR_ACTIVO ? "Por ahora no se puede separar desde la página." : abierto() ? "" : mensajeCerrado(),
+    direccionLocal: LOCAL,
+    nequi: NEQUI,
+    whatsapp: soloDigitos(env.NUMERO_BOT || ""),
+    opcionesLlegada: OPCIONES_LLEGADA,
+    minutosPreparacion: MIN_PREPARACION,
+    productos,
+  };
+}
+
+function estadoPublico(s) {
+  return {
+    codigo: s.codigo,
+    nombre: s.nombre,
+    lista: s.lista,
+    total: s.total,
+    estado: s.estado,
+    llegada: s.llegada,
+    horaLlegada: fmtHoraTs(s.llegada),
+    direccionLocal: LOCAL,
+  };
+}
+
+function crearSeparado(body, ip) {
+  if (!SEPARAR_ACTIVO) return { error: "Por ahora no se puede separar desde la página." };
+  if (!abierto()) return { error: mensajeCerrado() };
+  const nombre = cortar(String(body?.nombre || "").replace(/\s+/g, " ").trim(), 40);
+  if (nombre.length < 2) return { error: "Escribe tu nombre para saber de quién es el pedido." };
+  let tel = soloDigitos(body?.telefono);
+  if (tel.length === 10) tel = "57" + tel;
+  if (!/^57\d{10}$/.test(tel)) return { error: "Escribe tu celular (10 números) por si hay que avisarte algo." };
+  const llegaEn = Number(body?.llegaEn);
+  if (!OPCIONES_LLEGADA.includes(llegaEn)) return { error: "Elige en cuánto tiempo llegas." };
+
+  const items = [];
+  for (const it of Array.isArray(body?.items) ? body.items.slice(0, 20) : []) {
+    const p = PRODUCTOS[it?.id];
+    const cantidad = Math.floor(Number(it?.cantidad));
+    if (!p || !(cantidad > 0)) continue;
+    if (agotados.has(it.id)) return { error: `${p.nombre} se agotó por hoy 😔 Quítalo y vuelve a intentar.` };
+    const opcion = (p.opciones || []).includes(it.opcion) ? it.opcion : "";
+    const previo = items.find((x) => x.id === it.id && x.nota === opcion);
+    if (previo) previo.cantidad += cantidad;
+    else items.push({ id: it.id, cantidad, nota: opcion });
+  }
+  if (!items.length) return { error: "Elige al menos un producto." };
+  if (unidades(items) > MAX_UNIDADES_WEB)
+    return { error: `Para más de ${MAX_UNIDADES_WEB} unidades escríbenos por WhatsApp y lo cuadramos 😊` };
+
+  const activosMios = separados.filter((s) => separadoActivo(s) && s.telefono === tel);
+  if (activosMios.length >= MAX_ACTIVOS_POR_PERSONA)
+    return { error: "Ya tienes pedidos separados pendientes. Recógelos primero o escríbenos por WhatsApp." };
+
+  const subtotal = items.reduce((t, i) => t + (Number(PRODUCTOS[i.id].precio) || 0) * i.cantidad, 0);
+  const s = {
+    codigo: ++contador,
+    token: crypto.randomBytes(12).toString("hex"),
+    nombre,
+    telefono: tel,
+    ip,
+    items,
+    lista: listaCarrito(items),
+    total: subtotal,
+    ts: ahora(),
+    llegada: ahora() + llegaEn * MIN,
+    estado: "nuevo", // nuevo → preparando → listo → entregado (o cancelado)
+    vistoLuz: false, // alguien en cocina ya tocó el botón del ESP32 (o marcó el pedido)
+    alertado: false,
+    actualizado: ahora(),
+  };
+  separados.push(s);
+  guardarEstado();
+  const cuando = llegaEn === 0 ? "YA MISMO (viene en camino)" : `en ${llegaEn} min (${fmtHoraTs(s.llegada)})`;
+  const cocinar = llegaEn <= MIN_PREPARACION ? "🔥 Empieza YA" : `🔥 Empieza a las ${fmtHoraTs(horaDeCocinar(s))} (la luz se prende sola)`;
+  avisarEquipo(
+    `🧾 SEPARADO WEB #${s.codigo} — ${s.nombre}\n${s.lista}\nTOTAL: ${pesos(s.total)} (paga al recoger)\n🚶 Llega ${cuando}\n${cocinar}\n📱 wa.me/${tel}\n\nCuando esté listo: /listo ${s.codigo}`,
+    EQUIPO,
+    botonesSeparado(s)
+  ).catch((e) => console.error("Aviso de separado:", e.message));
+  return { ok: true, separado: s };
+}
+
+function botonesSeparado(s) {
+  if (s.estado === "nuevo" || s.estado === "preparando") return [[`cmd:listo:${s.codigo}`, "✅ Listo"], [`cmd:cancelar:${s.codigo}`, "❌ Cancelar"]];
+  if (s.estado === "listo") return [[`cmd:entregado:${s.codigo}`, "🤝 Lo recogió"]];
+  return [];
+}
+
+// Comandos de cocina (/listo, /salio, /entregado, /cancelar, /visto) cuando el número es de un separado web
+async function comandoSeparado(cmd, arg, responderA) {
+  if (cmd === "visto" || cmd === "luz") {
+    const n = apagarLuz();
+    return responderA(n ? `💡 Luz apagada: ${n} pedido(s) marcados como vistos.` : "💡 No había nada prendiendo la luz.");
+  }
+  const [num, ...resto] = arg.split(/\s+/);
+  const s = separadoPorCodigo(num);
+  if (!s) return false;
+  s.actualizado = ahora();
+  s.vistoLuz = true;
+  if (cmd === "listo" || cmd === "salio") {
+    s.estado = "listo";
+    s.listoEn = ahora();
+    return responderA(`✅ Separado #${s.codigo} listo. ${s.nombre} lo ve en la página.`, botonesSeparado(s));
+  }
+  if (cmd === "entregado") {
+    s.estado = "entregado";
+    return responderA(`🤝 Separado #${s.codigo} entregado.`);
+  }
+  if (cmd === "cancelar") {
+    s.estado = "cancelado";
+    s.motivo = resto.join(" ").trim();
+    return responderA(`❌ Separado #${s.codigo} cancelado. ${s.nombre} lo ve en la página (wa.me/${s.telefono} si quieres avisarle).`);
+  }
+  return false;
+}
+
+// Lo que dice la luz:
+//   PARPADEO  hay algo que toca cocinar YA y nadie en cocina lo ha visto (pedido de WhatsApp nuevo, o un separado cuya hora llegó)
+//   FIJO      hay separados que ya se deben estar preparando y no están listos (alguien viene en camino)
+//   APAGADO   nada por hacer
+function estadoLuz() {
+  const t = ahora();
+  const sinVer = [];
+  const enPreparacion = [];
+  for (const s of separados) {
+    if (!["nuevo", "preparando"].includes(s.estado) || horaDeCocinar(s) > t) continue;
+    if (!s.vistoLuz) sinVer.push(s.codigo);
+    else enPreparacion.push(s.codigo);
+  }
+  for (const c of clientes.values()) {
+    const p = c.pedido;
+    if (p && p.estado === "recibido" && !p.vistoLuz) sinVer.push(p.codigo);
+  }
+  const proximos = separados.filter((s) => ["nuevo", "preparando"].includes(s.estado) && horaDeCocinar(s) > t);
+  const proximoEn = proximos.length ? Math.ceil((Math.min(...proximos.map(horaDeCocinar)) - t) / MIN) : null;
+  const modo = sinVer.length ? "PARPADEO" : enPreparacion.length ? "FIJO" : "APAGADO";
+  return { modo, sinVer: sinVer.length, enPreparacion: enPreparacion.length, codigos: [...sinVer, ...enPreparacion], proximoEn };
+}
+
+// Botón del ESP32 (o /visto): "ya lo vi, lo estoy haciendo" → deja de parpadear
+function apagarLuz() {
+  const t = ahora();
+  let n = 0;
+  for (const s of separados) {
+    if (s.estado === "nuevo" && horaDeCocinar(s) <= t && !s.vistoLuz) {
+      s.vistoLuz = true;
+      s.estado = "preparando";
+      n++;
+    }
+  }
+  for (const c of clientes.values()) {
+    if (c.pedido && c.pedido.estado === "recibido" && !c.pedido.vistoLuz) {
+      c.pedido.vistoLuz = true;
+      n++;
+    }
+  }
+  if (n) guardarEstado();
+  return n;
+}
+
+async function revisarSeparados() {
+  const t = ahora();
+  for (const s of separados) {
+    if (separadoActivo(s) && !s.alertado && t > s.llegada + MIN_NO_RECOGIDO * MIN) {
+      s.alertado = true;
+      await avisarEquipo(`⏰ ${s.nombre} no ha recogido el separado #${s.codigo} (${s.lista}). Iba a llegar a las ${fmtHoraTs(s.llegada)}.\n📱 wa.me/${s.telefono}`, EQUIPO, botonesSeparado(s));
+    }
+  }
+  // Limpieza: lo terminado hace más de 12 h se borra
+  separados = separados.filter((s) => separadoActivo(s) || t - s.actualizado < T.limpieza);
+}
+const relojSeparados = setInterval(() => revisarSeparados().catch((e) => console.error("Error en separados:", e.message)), 30 * 1000);
+relojSeparados.unref?.();
+
+const claveValida = (dada, clave) => {
+  if (!clave) return false;
+  const a = Buffer.from(String(dada || ""));
+  const b = Buffer.from(clave);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+};
+
+// Límite sencillo por IP para que nadie llene la cocina de pedidos falsos
+const intentosPorIp = new Map();
+function demasiadosIntentos(ip) {
+  const t = ahora();
+  const lista = (intentosPorIp.get(ip) || []).filter((x) => t - x < 10 * MIN);
+  lista.push(t);
+  intentosPorIp.set(ip, lista);
+  if (intentosPorIp.size > 5000) intentosPorIp.clear();
+  return lista.length > 20; // generoso: en la U muchos estudiantes salen por el mismo WiFi (misma IP)
+}
+
 // ======================= GUARDADO EN DISCO =======================
 // Clientes, pedidos y códigos se guardan en un archivo para que un reinicio de Railway no los borre.
 // En Railway: crea un Volume y móntalo (ej. en /data); el bot usa esa carpeta solo (RAILWAY_VOLUME_MOUNT_PATH).
@@ -2846,6 +3089,7 @@ function guardarEstado() {
       vistos: [...vistos],
       memesVistosPorCliente: [...memesVistosPorCliente],
       rondaDeMensaje: [...rondaDeMensaje].slice(-3000),
+      separados,
     });
     if (json === ultimoGuardado) return;
     fs.mkdirSync(CARPETA_DATOS, { recursive: true });
@@ -2882,7 +3126,8 @@ function cargarEstado() {
   for (const id of d.agotados || []) if (PRODUCTOS[id]) agotados.add(id);
   for (const id of d.vistos || []) vistos.add(id);
   for (const [id, ronda] of d.rondaDeMensaje || []) rondaDeMensaje.set(id, ronda);
-  contador = Math.max(Number(d.contador) || 0, ...porCodigo.keys(), 0);
+  separados = Array.isArray(d.separados) ? d.separados : [];
+  contador = Math.max(Number(d.contador) || 0, ...porCodigo.keys(), ...separados.map((x) => Number(x.codigo) || 0), 0);
   ultimoGuardado = "";
   const activos = [...clientes.values()].filter((c) => c.pedido && ["recibido", "en_camino"].includes(c.pedido.estado)).length;
   console.log(`Estado recuperado: ${clientes.size} conversación(es), ${activos} pedido(s) activo(s), último código #${contador}`);
@@ -2919,7 +3164,57 @@ app.use((req, _res, next) => {
   next();
 });
 
-app.get("/", (_req, res) => res.send(`${MARCA}: bot activo`));
+// Página para separar pedidos (carpeta web/)
+const CARPETA_WEB = path.join(path.dirname(fileURLToPath(import.meta.url)), "web");
+app.set("trust proxy", 1); // Railway (un proxy) pone la IP real del visitante en x-forwarded-for
+app.get("/salud", (_req, res) => res.send(`${MARCA}: bot activo`));
+app.use(express.static(CARPETA_WEB, { maxAge: "5m" }));
+
+app.get("/api/menu", (_req, res) => res.json(datosMenuWeb()));
+app.post("/api/separar", (req, res) => {
+  if (demasiadosIntentos(req.ip)) return res.status(429).json({ error: "Muchos intentos seguidos. Espera unos minutos 🙏" });
+  const r = crearSeparado(req.body, req.ip);
+  if (r.error) return res.status(400).json({ error: r.error });
+  res.json({ token: r.separado.token, ...estadoPublico(r.separado) });
+});
+app.get("/api/separado/:token", (req, res) => {
+  const s = separados.find((x) => x.token === String(req.params.token));
+  if (!s) return res.status(404).json({ error: "No encontré ese pedido." });
+  res.json(estadoPublico(s));
+});
+
+// ESP32: pregunta cada pocos segundos. Respuesta en texto plano para que el código del ESP32 sea simple:
+//   "PARPADEO 2"  /  "FIJO 1"  /  "APAGADO 0"
+app.get("/esp32", (req, res) => {
+  if (!CLAVE_ESP32) return res.status(503).type("text").send("FALTA_CLAVE");
+  if (!claveValida(req.query.clave, CLAVE_ESP32)) return res.status(401).type("text").send("CLAVE_MALA");
+  const l = estadoLuz();
+  res.type("text").send(`${l.modo} ${l.sinVer + l.enPreparacion}`);
+});
+// Botón del ESP32: "ya lo vi"
+app.post("/esp32/visto", (req, res) => {
+  if (!claveValida(req.query.clave, CLAVE_ESP32) && !claveValida(req.query.clave, CLAVE_COCINA_WEB)) return res.status(401).type("text").send("CLAVE_MALA");
+  apagarLuz();
+  const l = estadoLuz();
+  res.type("text").send(`${l.modo} ${l.sinVer + l.enPreparacion}`);
+});
+// Para la pantalla de cocina (cocina.html): todo en JSON
+app.get("/api/cocina", (req, res) => {
+  if (!claveValida(req.query.clave, CLAVE_COCINA_WEB)) return res.status(401).json({ error: "Clave incorrecta" });
+  res.json({
+    luz: estadoLuz(),
+    separados: separados.filter(separadoActivo).map((s) => ({ ...estadoPublico(s), telefono: s.telefono, cocinarA: fmtHoraTs(horaDeCocinar(s)), tocaCocinar: horaDeCocinar(s) <= ahora() })),
+  });
+});
+app.post("/api/cocina/:codigo/:accion", async (req, res) => {
+  if (!claveValida(req.query.clave, CLAVE_COCINA_WEB)) return res.status(401).json({ error: "Clave incorrecta" });
+  const accion = { listo: "listo", entregado: "entregado", cancelar: "cancelar" }[req.params.accion];
+  if (!accion) return res.status(400).json({ error: "Acción desconocida" });
+  const hecho = await comandoSeparado(accion, String(req.params.codigo), async () => true);
+  if (hecho === false) return res.status(404).json({ error: "No encontré ese separado" });
+  guardarEstado();
+  res.json({ ok: true });
+});
 
 app.get("/webhook", (req, res) => {
   if (req.query["hub.mode"] === "subscribe" && req.query["hub.verify_token"] === VERIFY_TOKEN) {

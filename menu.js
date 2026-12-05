@@ -171,6 +171,18 @@ export const NEGOCIO = {
   // lo que no sepa se lo pasa a una persona. Escribe frases cortas.
   informacion: ``,
 
+  // ---------- SEPARAR DESDE LA PÁGINA WEB (+ luz ESP32) ----------
+  // La página (la dirección del bot en Railway) deja que el estudiante elija, diga en cuánto llega y separe.
+  // Paga al recoger. La luz del ESP32 se prende cuando toca empezar a cocinar: hora de llegada − minutosPreparacion.
+  separar: {
+    activo: true, // false = la página muestra que no se puede separar
+    minutosPreparacion: 8, // ⚠️ cuánto se demora en salir una salchipapa desde que empiezan
+    opcionesLlegada: [0, 10, 15, 20, 30, 45, 60], // botones "¿en cuánto llegas?" (0 = "ya voy en camino")
+    maximoPorPersona: 2, // pedidos separados sin recoger por celular
+    maximoUnidades: 15, // más que esto: que escriban por WhatsApp
+    minutosNoRecogido: 40, // si pasan estos minutos después de la hora de llegada, avisa a cocina
+  },
+
   // Tiempos (en minutos)
   minutosParaCambios: 10,
   minutosEsperaPersona: 5,
