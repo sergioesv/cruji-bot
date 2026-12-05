@@ -16,6 +16,7 @@
   .ayuda { color:#9a9a9a; font-size:.85rem; margin:0 0 10px; line-height:1.4; }
   label.campo { display:block; margin-top:10px; font-weight:700; font-size:.92rem; }
   label.campo small { display:block; color:#9a9a9a; font-weight:400; }
+  input:disabled { opacity:.5; }
   input[type=text], input[type=password], input[type=number], input[type=url], input[type=tel], input[type=time] { width:100%; box-sizing:border-box; margin-top:6px; padding:11px; border-radius:10px; border:1px solid #3a3a3a; background:#111; color:#fff; font-size:1rem; }
   .estado { display:flex; align-items:center; gap:10px; }
   .estado .punto { width:14px; height:14px; border-radius:50%; background:#555; flex:none; }
@@ -49,12 +50,22 @@
 </style>
 </head>
 <body>
-<header><h1>⚙️ Ajustes</h1><a href="/cocina">🍳 Cocina</a></header>
+<header><h1 id="titulo">⚙️ Ajustes</h1><a href="/cocina">🍳 Cocina</a><button id="salir" class="b b-gris oculto">🔒 Salir</button></header>
 <main id="app"><div class="vacio">Cargando…</div></main>
 <main id="form" class="oculto">
   <section>
     <div class="estado"><span class="punto" id="puntoEstado"></span><b id="textoEstado"></b><button class="b" id="bCerrar"></button></div>
     <p class="ayuda" id="ayudaEstado" style="margin-top:8px"></p>
+    <div id="cajaMotivo" class="oculto" style="margin-top:10px">
+      <label for="motivoCierre"><b>¿Qué les decimos a los clientes?</b></label>
+      <div id="motivosRapidos" style="display:flex;flex-wrap:wrap;gap:6px;margin:8px 0"></div>
+      <input type="text" id="motivoCierre" maxlength="200" placeholder="Ej: Se fue la luz, volvemos apenas llegue ⚡">
+      <p class="ayuda" id="vistaMotivo" style="margin-top:6px"></p>
+      <div style="display:flex;gap:8px;margin-top:8px">
+        <button class="b b-rojo" id="confirmarCierre">🔒 Cerrar con este mensaje</button>
+        <button class="b b-gris" id="cancelarCierre">Cancelar</button>
+      </div>
+    </div>
   </section>
 
   <section>
@@ -74,6 +85,7 @@
 
   <section>
     <h2>💳 Pago anticipado</h2>
+    <p class="ayuda solo-super-nota oculto">🔒 Solo el dueño (super admin) puede cambiar a dónde llegan los pagos.</p>
     <label class="campo">Enlace o llave Bre-B<small>Pega tu enlace de cobro (https://…) o tu llave Bre-B (ej. @papayan o el celular). Vacío = la página no ofrece pagar antes.</small><input type="text" id="enlacePago" placeholder="https://…  o  @tullave" autocapitalize="off" spellcheck="false"></label>
     <label class="campo">Nombre del botón<small>Sale como "Pagar con …"</small><input type="text" id="nombrePago" maxlength="20"></label>
   </section>
@@ -94,6 +106,8 @@
     <p class="ayuda">Para entrar a <b>papayanpopayan.com/cocina</b> (cocina y caja) y a <b>papayanpopayan.com/admin</b> (esta página). Si alguien que se fue tenía la clave, cámbiala aquí. Mínimo 6 letras o números, sin espacios.</p>
     <label class="campo">Clave de cocina (actual)<input type="text" id="claveCocina" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
     <label class="campo">Nueva clave de administrador<small>Déjala vacía para no cambiarla. Si la cambias, anótala: no se puede ver después.</small><input type="text" id="claveAdmin" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="(sin cambios)"></label>
+    <label class="campo" id="campoSuper">👑 Nueva clave de super admin (la tuya)<small>Déjala vacía para no cambiarla. Si la cambias, anótala: no se puede ver después.</small><input type="text" id="claveSuper" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="(sin cambios)"></label>
+    <p class="ayuda solo-super-nota oculto">🔒 Solo el dueño (super admin) puede cambiar la clave del administrador.</p>
   </section>
 
   <section>
@@ -108,12 +122,14 @@
 
 <script>
 // Abre /ajustes.html?clave=TU_CLAVE (la ADMIN_CLAVE de Railway). Queda guardada en este celular.
-let clave = new URLSearchParams(location.search).get("clave") || localStorage.getItem("claveAdmin") || "";
+// La clave de administrador NO se guarda: se pide cada vez que entras (la de cocina sí queda guardada)
+let clave = new URLSearchParams(location.search).get("clave") || "";
+localStorage.removeItem("claveAdmin"); // por si quedó guardada de antes
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
 const DIAS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
 const ORDEN = [1, 2, 3, 4, 5, 6, 0];
-const CAMPOS = ["minutosPreparacion", "cuposPorFranja", "enlacePago", "nombrePago", "whatsappBot", "tiempoEntrega", "avisarCuandoQuedan", "googleEstrellas", "googleResenas", "claveCocina", "claveAdmin"];
+const CAMPOS = ["minutosPreparacion", "cuposPorFranja", "enlacePago", "nombrePago", "whatsappBot", "tiempoEntrega", "avisarCuandoQuedan", "googleEstrellas", "googleResenas", "claveCocina", "claveAdmin", "claveSuper"];
 let datos = null;
 let horario = null; // copia editable
 let cambios = false;
@@ -171,9 +187,32 @@ function pintarEstado() {
   $("bCerrar").textContent = datos.cerradoManual ? "🔓 Volver a abrir" : "🔒 Cerrar ya";
   $("bCerrar").className = "b " + (datos.cerradoManual ? "b-verde" : "b-rojo");
   $("ayudaEstado").textContent = datos.cerradoManual
-    ? "El bot y la página no reciben pedidos hasta que toques \"Volver a abrir\"."
+    ? "Los clientes ven: \"" + (datos.mensajeCerrado || "") + "\" — hasta que toques \"Volver a abrir\"."
     : "\"Cerrar ya\" sirve para un imprevisto (se acabó todo, se fue la luz…). El bot y la página dejan de recibir pedidos hasta que vuelvas a abrir.";
+  // Cerrado: se puede cambiar el mensaje sin reabrir
+  $("cajaMotivo").classList.toggle("oculto", !datos.cerradoManual && !abriendoMotivo);
+  if (datos.cerradoManual) {
+    $("motivoCierre").value = datos.motivoCierre || "";
+    $("confirmarCierre").textContent = "💾 Cambiar mensaje";
+    $("confirmarCierre").className = "b b-gris";
+    $("cancelarCierre").classList.add("oculto");
+  } else {
+    $("confirmarCierre").textContent = "🔒 Cerrar con este mensaje";
+    $("confirmarCierre").className = "b b-rojo";
+    $("cancelarCierre").classList.remove("oculto");
+  }
+  vistaMotivo();
 }
+let abriendoMotivo = false;
+const MOTIVOS = ["Se fue la luz ⚡", "Se nos acabó todo 🙌", "Tuvimos un imprevisto", "Hoy cerramos temprano", "Estamos de mantenimiento 🔧"];
+function vistaMotivo() {
+  const m = $("motivoCierre").value.trim().replace(/\s+/g, " ");
+  const fin = !m ? "" : /[.!?…)]$/u.test(m) || /\p{Extended_Pictographic}$/u.test(m) ? m + " " : m + ". ";
+  $("vistaMotivo").textContent = "Así lo verán: \"Por ahora no estamos recibiendo pedidos 😔 " + fin + "¡Gracias por escribirnos! Vuelve a intentarlo más tarde.\"";
+}
+$("motivosRapidos").innerHTML = MOTIVOS.map((m) => '<button type="button" class="chip">' + m + "</button>").join("");
+for (const b of $("motivosRapidos").children) b.onclick = () => { $("motivoCierre").value = b.textContent; vistaMotivo(); $("motivoCierre").focus(); };
+$("motivoCierre").oninput = vistaMotivo;
 
 function pintar() {
   horario = datos.horario.map((h) => (h ? { ...h } : null));
@@ -183,6 +222,12 @@ function pintar() {
     $(c).value = v;
     $(c).oninput = marcarCambio;
   }
+  // Según quién entró: el dueño (super admin) ve y cambia todo; el administrador no toca la plata ni las claves de arriba
+  const esSuper = datos.rol === "super";
+  $("titulo").textContent = esSuper ? "👑 Super admin" : "⚙️ Administrador";
+  for (const c of datos.soloSuper || []) if ($(c)) { $(c).disabled = !esSuper; $(c).title = esSuper ? "" : "Solo el dueño (super admin)"; }
+  $("campoSuper").classList.toggle("oculto", !esSuper);
+  for (const n of document.querySelectorAll(".solo-super-nota")) n.classList.toggle("oculto", esSuper);
   $("separarActivo").checked = !!datos.separarActivo;
   $("separarActivo").onchange = marcarCambio;
   pintarEstado();
@@ -205,28 +250,48 @@ $("copiarLunes").onclick = () => {
   pintarDias(); marcarCambio();
 };
 $("bCerrar").onclick = async () => {
-  const cerrar = !datos.cerradoManual;
-  if (cerrar && !confirm("¿Cerrar ya? El bot y la página dejan de recibir pedidos hasta que vuelvas a abrir.")) return;
-  if (await enviar({ cerradoManual: cerrar })) toast(cerrar ? "🔒 Cerrado" : "🔓 Abierto de nuevo");
+  if (datos.cerradoManual) {
+    if (await enviar({ cerradoManual: false })) toast("🔓 Abierto de nuevo");
+    return;
+  }
+  abriendoMotivo = true; $("motivoCierre").value = ""; pintarEstado(); $("motivoCierre").focus();
+};
+$("cancelarCierre").onclick = () => { abriendoMotivo = false; pintarEstado(); };
+$("confirmarCierre").onclick = async () => {
+  const ya = datos.cerradoManual;
+  if (await enviar({ cerradoManual: true, motivoCierre: $("motivoCierre").value })) {
+    abriendoMotivo = false; pintarEstado();
+    toast(ya ? "💾 Mensaje cambiado" : "🔒 Cerrado");
+  }
 };
 $("guardar").onclick = async () => {
   const cuerpo = { horario, separarActivo: $("separarActivo").checked };
-  for (const c of CAMPOS) cuerpo[c] = $(c).value;
-  const nuevaAdmin = cuerpo.claveAdmin.trim();
+  for (const c of CAMPOS) if (!$(c).disabled) cuerpo[c] = $(c).value;
+  const nuevaAdmin = (cuerpo.claveAdmin || "").trim();
+  const nuevaSuper = (cuerpo.claveSuper || "").trim();
   if (nuevaAdmin && !confirm(`La nueva clave de administrador será:\n\n${nuevaAdmin}\n\n¿La anotaste?`)) return;
+  if (nuevaSuper && !confirm(`Tu nueva clave de super admin será:\n\n${nuevaSuper}\n\n¿La anotaste? Sin ella no puedes cambiar lo de los pagos.`)) return;
   $("guardar").disabled = true;
   if (await enviar(cuerpo)) {
-    if (nuevaAdmin) { clave = nuevaAdmin; localStorage.setItem("claveAdmin", clave); }
+    if (nuevaSuper && datos.rol === "super") clave = nuevaSuper;
     toast("✅ Guardado. Ya se ve en la página y en el bot.");
   } else $("guardar").disabled = false;
 };
+$("salir").onclick = () => { if (cambios && !confirm("Tienes cambios sin guardar. ¿Salir igual?")) return; cambios = false; pedirClave(""); };
+// Se cierra sola tras 10 minutos sin tocar nada (si no hay cambios sin guardar)
+let ultimoUso = Date.now();
+for (const ev of ["click", "keydown", "touchstart", "input"]) document.addEventListener(ev, () => (ultimoUso = Date.now()), true);
+setInterval(() => {
+  if (clave && !cambios && Date.now() - ultimoUso > 10 * 60 * 1000) pedirClave("Se cerró por seguridad (10 minutos sin uso).");
+}, 30000);
 window.addEventListener("beforeunload", (e) => { if (cambios) { e.preventDefault(); e.returnValue = ""; } });
 
 function pedirClave(error) {
-  localStorage.removeItem("claveAdmin");
-  const cont = $("app"); cont.innerHTML = "";
+  clave = "";
+  $("form").classList.add("oculto"); $("barra").classList.add("oculto"); $("salir").classList.add("oculto");
+  const cont = $("app"); cont.classList.remove("oculto"); cont.innerHTML = "";
   const f = el("form", "login");
-  f.append(el("div", "login-titulo", "⚙️ Administrador"), el("p", "ayuda", "Escribe la clave de administrador. Solo se pide una vez en este celular."));
+  f.append(el("div", "login-titulo", "⚙️ Administrador"), el("p", "ayuda", "Escribe tu clave de administrador o de dueño. Se pide cada vez que entras."));
   const inp = el("input"); inp.type = "password"; inp.placeholder = "Clave"; inp.required = true; inp.autocomplete = "current-password";
   const ver = el("label", "interruptor"); const cb = el("input"); cb.type = "checkbox"; cb.onchange = () => (inp.type = cb.checked ? "text" : "password"); ver.append(cb, " Mostrar clave");
   const b = el("button", "b b-verde", "Entrar"); b.type = "submit"; b.style.width = "100%"; b.style.marginTop = "12px";
@@ -246,7 +311,7 @@ async function cargar() {
     $("app").appendChild(el("div", "vacio", d.error || "No se pudo cargar."));
     return;
   }
-  localStorage.setItem("claveAdmin", clave);
+  $("salir").classList.remove("oculto");
   if (location.search) history.replaceState(null, "", location.pathname); // que la clave no quede a la vista
   datos = d; pintar();
 }
