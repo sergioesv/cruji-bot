@@ -456,8 +456,21 @@ function pintarPago(d) {
   if (!activo) return;
   const nombre = d.nombrePago || "Bre-B";
   caja.classList.toggle("ok", d.pago === "ok");
-  $("pagoEnlace").href = d.enlacePago;
-  $("pagoEnlace").textContent = `1. Pagar ${pesos(d.total)} con ${nombre}`;
+  // Enlace de cobro → botón que lo abre. Llave Bre-B (@alias, celular…) → botón que copia la llave.
+  const esEnlace = /^https:\/\//i.test(d.enlacePago);
+  $("pagoEnlace").removeAttribute("href");
+  if (esEnlace) {
+    $("pagoEnlace").href = d.enlacePago;
+    $("pagoEnlace").textContent = `1. Pagar ${pesos(d.total)} con ${nombre}`;
+    $("pagoEnlace").onclick = null;
+  } else {
+    $("pagoEnlace").textContent = `1. Copiar llave ${nombre}: ${d.enlacePago}`;
+    $("pagoEnlace").onclick = async (e) => {
+      e.preventDefault();
+      try { await navigator.clipboard.writeText(d.enlacePago); $("pagoEnlace").textContent = `✅ Copiada: ${d.enlacePago} · paga ${pesos(d.total)} en tu banco`; }
+      catch (_) { prompt("Copia la llave:", d.enlacePago); }
+    };
+  }
   const [titulo, texto, botones] = {
     al_recoger: ["💳 ¿Quieres pagar de una y no hacer fila?", `Es opcional. Paga exactamente ${pesos(d.total)} y sube el pantallazo; si no, pagas al recoger.`, true],
     por_revisar: ["⏳ Revisando tu pago…", "Ya recibimos tu pantallazo. En un momento lo confirmamos.", false],

@@ -32,7 +32,8 @@ Placa sencilla (ESP32 normal, una sola luz): `esp32/luz_pedidos/luz_pedidos.ino`
 
 **Pasos**
 1. En Railway agrega la variable `ESP32_CLAVE` con una clave larga inventada.
-2. Abre el `.ino` en el Arduino IDE, cambia las 4 líneas de CONFIGURACIÓN (WiFi, clave del WiFi, dirección, `ESP32_CLAVE`) y súbelo. Para la Waveshare: placa "ESP32S3 Dev Module".
+2. Abre el `.ino` en el Arduino IDE, pon la `ESP32_CLAVE` en CONFIGURACIÓN y súbelo (placa "ESP32S3 Dev Module", USB CDC On Boot: Enabled).
+   El WiFi de la Waveshare se configura desde el celular: conéctate a la red "Papayan-Luces" (clave papayan123) y elige el WiFi del local. Sostener BOOT 5 s lo borra para configurar otro.
 3. Respuesta de `/esp32`: `PARPADEO 2 PAGOS 1 LISTOS 0` (los ESP32 viejos solo leen las dos primeras palabras y siguen funcionando).
 
 ## ⚙️ Ajustes (administrador)

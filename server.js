@@ -3581,9 +3581,13 @@ function cambiarAjustes(b) {
   }
   if (b.separarActivo !== undefined) nuevo.separarActivo = Boolean(b.separarActivo);
   if (b.enlacePago !== undefined) {
-    const e = String(b.enlacePago || "").trim();
-    if (e && !/^https:\/\/[^\s<>"']{4,300}$/.test(e)) errores.push("El enlace de pago debe empezar por https://");
-    else nuevo.enlacePago = e;
+    // Sirve un enlace de cobro (https://…) o una LLAVE Bre-B (@alias, celular, correo, documento)
+    let e = String(b.enlacePago || "").trim();
+    if (/^www\.|^[a-z0-9-]+\.[a-z]{2,}\//i.test(e)) e = "https://" + e; // pegaron el enlace sin https://
+    if (e && /^http:\/\//i.test(e)) e = e.replace(/^http:/i, "https:");
+    if (e && /^https:\/\//i.test(e) ? !/^https:\/\/[^\s<>"']{4,300}$/.test(e) : e && !/^[^\s<>"']{3,80}$/.test(e.replace(/ /g, "")))
+      errores.push("Pega el enlace de pago (https://…) o tu llave Bre-B (ej. @papayan o el celular).");
+    else nuevo.enlacePago = /^https:\/\//i.test(e) ? e : e.replace(/ /g, "");
   }
   if (b.nombrePago !== undefined) nuevo.nombrePago = cortar(String(b.nombrePago || "").trim(), 20) || "Bre-B";
   if (b.whatsappBot !== undefined) {
