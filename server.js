@@ -4088,6 +4088,41 @@ app.post("/api/ajustes", (req, res) => {
   if (error) return res.status(400).json({ error });
   res.json(verAjustes(rol));
 });
+// 🧹 Empezar de cero (solo el dueño): vacía la cola y las conversaciones, la numeración vuelve a #1
+// y, si se pide, el historial de ventas queda guardado aparte (no se pierde, pero deja de contar).
+app.post("/api/ajustes/reiniciar", (req, res) => {
+  const rol = rolAdmin(req);
+  if (!rol) return res.status(401).json({ error: "Clave incorrecta" });
+  if (rol !== "super") return res.status(403).json({ error: "🔒 Solo el dueño (super admin) puede empezar de cero." });
+  if (String(req.body?.confirmar || "").trim().toUpperCase() !== "BORRAR") return res.status(400).json({ error: "Escribe BORRAR para confirmar." });
+  for (const b of rafagas.values()) clearTimeout(b.timer);
+  rafagas.clear();
+  // Lo que estaba en cola vuelve al inventario
+  for (const s of separados) if (separadoActivo(s)) devolverInventario(s);
+  for (const c of clientes.values()) if (c.pedido && ["recibido", "en_camino"].includes(c.pedido.estado)) devolverInventario(c.pedido);
+  const pedidos = separados.length;
+  clientes.clear();
+  porCodigo.clear();
+  memesVistosPorCliente.clear();
+  rondaDeMensaje.clear();
+  separados = [];
+  contador = 0;
+  let ventasBorradas = 0;
+  if (req.body?.ventas) {
+    ventasBorradas = ventas.size;
+    try {
+      if (fs.existsSync(ARCHIVO_VENTAS)) fs.renameSync(ARCHIVO_VENTAS, path.join(CARPETA_DATOS, `ventas-hasta-${fechaBogota(ahora())}-${Date.now()}.jsonl`));
+    } catch (e) {
+      console.error("No pude apartar las ventas:", e.message);
+    }
+    ventas.clear();
+  }
+  recalcularOpciones();
+  guardarEstado();
+  console.log(`🧹 Empezar de cero: ${pedidos} pedido(s) de la página/caja, ${ventasBorradas} venta(s) apartadas`);
+  res.json({ ok: true, mensaje: `🧹 Listo: cola vacía, el próximo pedido será el #1${req.body?.ventas ? " y las ventas empiezan en $0" : ""}.` });
+});
+
 // Inventario: ver y cambiar lo que hay
 app.get("/api/cocina/inventario", (req, res) => {
   if (!claveOk(req, CLAVE_COCINA_WEB)) return res.status(401).json({ error: "Clave incorrecta" });
