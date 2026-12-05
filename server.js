@@ -82,7 +82,7 @@ const LOCAL = String(NEGOCIO.direccionLocal || "").trim();
 const IMAGEN_MENU = String(NEGOCIO.imagenMenu || "").trim();
 const CATALOGO_WA = soloDigitos(NEGOCIO.catalogoWhatsApp); // ID del catálogo de Meta (opcional): activa el carrito de WhatsApp
 const INFORMACION = String(NEGOCIO.informacion || "").trim();
-const TIEMPO_BASE = String(NEGOCIO.tiempoEntrega || "30 a 40 minutos").trim();
+let TIEMPO_BASE = String(NEGOCIO.tiempoEntrega || "30 a 40 minutos").trim();
 let tiempoEntrega = TIEMPO_BASE;
 
 const MIN = 60 * 1000;
@@ -145,7 +145,7 @@ const adicionesDe = (id) => (PRODUCTOS[id]?.adiciones || []).filter((a) => PRODU
 // (la página, la caja y el bot), y avisa al equipo cuando quedan pocas.
 // Lo que no se cuenta (ej. las papas) solo se marca "Hay / Se acabó".
 const INV = NEGOCIO.inventario || {};
-const AVISAR_QUEDAN = Math.max(0, Number(INV.avisarCuandoQuedan ?? 3));
+let AVISAR_QUEDAN = Math.max(0, Number(INV.avisarCuandoQuedan ?? 3));
 const OPCIONES_MENU = Object.fromEntries(IDS.map((id) => [id, [...(PRODUCTOS[id].opciones || [])]])); // lo de menu.js
 let sabores = {}; // id → todos los sabores que se manejan (si se editaron en la pantalla)
 let inventario = {}; // "id" o "id|sabor" → unidades que quedan (solo lo que se cuenta)
@@ -513,28 +513,30 @@ function menuRenglones() {
 }
 
 // ======================= HORARIO =======================
+// Horario POR DÍA (0 = domingo … 6 = sábado): { abre, cierra } en minutos desde medianoche, o null = cerrado.
+// Lo inicial sale de menu.js (horaAbre, horaCierra, diasCerrado); desde ⚙️ Ajustes se cambia día por día.
+// Si cierra es menor que abre, cierra pasada la medianoche (ej. 6 p. m. a 2 a. m.).
 function aMinutos(v) {
-  const m = String(v || "").trim().match(/^(\d{1,2})(?::(\d{2}))?$/);
-  return m ? Number(m[1]) * 60 + Number(m[2] || 0) : null;
+  const m = String(v ?? "").trim().match(/^(\d{1,2})(?::(\d{2}))?$/);
+  if (!m || Number(m[1]) > 24 || Number(m[2] || 0) > 59) return null;
+  return (Number(m[1]) * 60 + Number(m[2] || 0)) % 1440;
 }
-const ABRE = aMinutos(NEGOCIO.horaAbre);
-const CIERRA = aMinutos(NEGOCIO.horaCierra);
 const NOMBRES_DIAS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+const ORDEN_SEMANA = [1, 2, 3, 4, 5, 6, 0]; // se muestra de lunes a domingo
 const sinTilde = (t) => String(t).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
-const DIAS_CERRADO = new Set((NEGOCIO.diasCerrado || []).map((d) => NOMBRES_DIAS.findIndex((n) => sinTilde(n) === sinTilde(d))).filter((i) => i >= 0));
+function horarioDeMenu() {
+  const a = aMinutos(NEGOCIO.horaAbre);
+  const c = aMinutos(NEGOCIO.horaCierra);
+  const cerrados = new Set((NEGOCIO.diasCerrado || []).map((d) => NOMBRES_DIAS.findIndex((n) => sinTilde(n) === sinTilde(d))).filter((i) => i >= 0));
+  return NOMBRES_DIAS.map((_, i) => (cerrados.has(i) ? null : a == null || c == null || a === c ? { abre: 0, cierra: 0, todoElDia: true } : { abre: a, cierra: c }));
+}
+let HORARIO = horarioDeMenu();
+let cerradoManual = false;
+
 function diaBogota() {
   const d = new Intl.DateTimeFormat("en-US", { timeZone: "America/Bogota", weekday: "short" }).format(new Date(ahora()));
   return ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(d);
 }
-// "de lunes a sábado" / "todos los días"
-function textoDias() {
-  if (!DIAS_CERRADO.size) return "todos los días";
-  const abiertos = [1, 2, 3, 4, 5, 6, 0].filter((i) => !DIAS_CERRADO.has(i));
-  const seguidos = abiertos.every((d, i) => i === 0 || [1, 2, 3, 4, 5, 6, 0].indexOf(d) === [1, 2, 3, 4, 5, 6, 0].indexOf(abiertos[i - 1]) + 1);
-  return seguidos && abiertos.length > 2 ? `de ${NOMBRES_DIAS[abiertos[0]]} a ${NOMBRES_DIAS[abiertos.at(-1)]}` : abiertos.map((i) => NOMBRES_DIAS[i]).join(", ");
-}
-let cerradoManual = false;
-
 function minutosBogota() {
   const partes = new Intl.DateTimeFormat("en-GB", {
     timeZone: "America/Bogota",
@@ -545,24 +547,61 @@ function minutosBogota() {
   const valor = (tipo) => Number(partes.find((p) => p.type === tipo)?.value || 0);
   return valor("hour") * 60 + valor("minute");
 }
+const pasaMedianoche = (h) => h && !h.todoElDia && h.cierra <= h.abre;
 function dentroDeHorario() {
-  if (DIAS_CERRADO.has(diaBogota())) return false;
-  if (ABRE == null || CIERRA == null) return true;
+  const d = diaBogota();
   const m = minutosBogota();
-  return ABRE <= CIERRA ? m >= ABRE && m < CIERRA : m >= ABRE || m < CIERRA;
+  const hoy = HORARIO[d];
+  const ayer = HORARIO[(d + 6) % 7];
+  if (hoy?.todoElDia) return true;
+  if (hoy && (pasaMedianoche(hoy) ? m >= hoy.abre : m >= hoy.abre && m < hoy.cierra)) return true;
+  return Boolean(pasaMedianoche(ayer) && m < ayer.cierra); // la noche de ayer sigue abierta
 }
+const siempreAbierto = () => HORARIO.every((h) => h?.todoElDia);
 const abierto = () => !cerradoManual && dentroDeHorario();
 function fmtHora(min) {
-  const h = Math.floor(min / 60);
+  const h = Math.floor(min / 60) % 24;
   const m = min % 60;
   return `${h % 12 || 12}${m ? ":" + String(m).padStart(2, "0") : ""} ${h < 12 ? "a. m." : "p. m."}`;
 }
+const fmtHorasDia = (h) => (!h ? "cerrado" : h.todoElDia ? "abierto todo el día" : `de ${fmtHora(h.abre)} a ${fmtHora(h.cierra)}`);
+// "Lunes a sábado de 10 a. m. a 11 p. m. · Domingo cerrado" (junta los días seguidos con el mismo horario)
+function textoHorario() {
+  if (siempreAbierto()) return "Abierto todos los días";
+  const grupos = [];
+  for (const d of ORDEN_SEMANA) {
+    const txt = fmtHorasDia(HORARIO[d]);
+    const ult = grupos.at(-1);
+    if (ult && ult.txt === txt) ult.dias.push(d);
+    else grupos.push({ txt, dias: [d] });
+  }
+  if (grupos.length === 1) return `Todos los días ${grupos[0].txt}`;
+  return grupos
+    .map((g) => {
+      const dias = g.dias.length === 1 ? NOMBRES_DIAS[g.dias[0]] : g.dias.length === 2 ? `${NOMBRES_DIAS[g.dias[0]]} y ${NOMBRES_DIAS[g.dias[1]]}` : `${NOMBRES_DIAS[g.dias[0]]} a ${NOMBRES_DIAS[g.dias.at(-1)]}`;
+      return mayuscula(`${dias} ${g.txt}`);
+    })
+    .join(" · ");
+}
+// "hoy a las 6 p. m." / "mañana a las 10 a. m." / "el lunes a las 10 a. m."
+function proximaApertura() {
+  const d = diaBogota();
+  const m = minutosBogota();
+  for (let k = 0; k <= 7; k++) {
+    const h = HORARIO[(d + k) % 7];
+    if (!h || h.todoElDia) { if (h && k > 0) return k === 1 ? "mañana" : `el ${NOMBRES_DIAS[(d + k) % 7]}`; continue; }
+    if (k === 0 && h.abre <= m) continue;
+    const cuando = k === 0 ? "hoy" : k === 1 ? "mañana" : `el ${NOMBRES_DIAS[(d + k) % 7]}`;
+    return `${cuando} a las ${fmtHora(h.abre)}`;
+  }
+  return "";
+}
 function mensajeCerrado() {
   if (cerradoManual) return "Por ahora no estamos recibiendo pedidos 😔 ¡Gracias por escribirnos! Vuelve a intentarlo más tarde.";
-  const horas = ABRE != null && CIERRA != null ? ` de ${fmtHora(ABRE)} a ${fmtHora(CIERRA)}` : "";
-  const cuando = `${textoDias()}${horas}${horas.endsWith(".") ? "" : "."}`;
-  if (DIAS_CERRADO.has(diaBogota())) return `Hoy ${NOMBRES_DIAS[diaBogota()]} descansamos 😴 Atendemos ${cuando} ¡Te esperamos!`;
-  return `Ahora estamos cerrados 😴 Atendemos ${cuando} ¡Te esperamos!`;
+  const vuelta = proximaApertura();
+  const inicio = HORARIO[diaBogota()] ? "Ahora estamos cerrados 😴" : `Hoy ${NOMBRES_DIAS[diaBogota()]} descansamos 😴`;
+  const punto = (t) => (t.endsWith(".") ? t : t + ".");
+  return `${inicio}${vuelta ? ` Abrimos ${punto(vuelta)}` : ""} Nuestro horario: ${punto(textoHorario())} ¡Te esperamos!`;
 }
 
 // ======================= CLIENTES (memoria) =======================
@@ -1219,7 +1258,7 @@ function infoNegocio() {
   l.push(NEQUI ? "Formas de pago: efectivo al recibir o Nequi." : "Forma de pago: efectivo al recibir.");
   if (LOCAL) l.push(`También se puede recoger en el local: ${LOCAL}.`);
   else l.push("Solo domicilios (no hay para recoger).");
-  if (ABRE != null && CIERRA != null) l.push(`Horario: ${textoDias()} de ${fmtHora(ABRE)} a ${fmtHora(CIERRA)}.`);
+  if (!siempreAbierto()) l.push(`Horario: ${textoHorario()}${textoHorario().endsWith(".") ? "" : "."}`);
   if (SALSAS.incluidas?.length) l.push(`Salsas incluidas gratis: ${SALSAS.incluidas.join(", ")}.`);
   if (INFORMACION) l.push(INFORMACION);
   return l.join("\n");
@@ -3036,8 +3075,8 @@ async function manejarArchivo(c, m) {
 // Cocina recibe el aviso por WhatsApp y la luz del ESP32 se prende cuando toca empezar a cocinar
 // (hora de llegada − minutos de preparación): ni se demora cuando llega, ni se enfría esperando.
 const SEP = NEGOCIO.separar || {};
-const SEPARAR_ACTIVO = SEP.activo !== false;
-const MIN_PREPARACION = Number(SEP.minutosPreparacion) || 8;
+let SEPARAR_ACTIVO = SEP.activo !== false;
+let MIN_PREPARACION = Number(SEP.minutosPreparacion) || 8;
 const OPCIONES_LLEGADA = (SEP.opcionesLlegada || [0, 10, 15, 20, 30, 45, 60]).map(Number).filter((n) => n >= 0 && n <= 180);
 const MAX_ACTIVOS_POR_PERSONA = Number(SEP.maximoPorPersona) || 2;
 const MAX_UNIDADES_WEB = Number(SEP.maximoUnidades) || 15;
@@ -3045,10 +3084,10 @@ const MIN_NO_RECOGIDO = Number(SEP.minutosNoRecogido) || 40; // pasa la hora de 
 // CUPOS: la cocina es una sola persona. La página no puede prometer más de lo que se alcanza a freír,
 // y debe dejar espacio a los que piden en el mostrador. Se cuentan por franja de la HORA DE COCINAR.
 const MIN_FRANJA = Math.max(5, Number(SEP.minutosFranja) || 10);
-const CUPOS_FRANJA = Math.max(0, Number(SEP.cuposPorFranja ?? 3)); // 0 = sin límite
+let CUPOS_FRANJA = Math.max(0, Number(SEP.cuposPorFranja ?? 3)); // 0 = sin límite
 // Pago anticipado: enlace de Bre-B (o del banco). El cliente paga, sube el pantallazo y alguien lo confirma en la cocina.
-const ENLACE_PAGO = String(NEGOCIO.enlacePago || env.ENLACE_PAGO || "").trim();
-const NOMBRE_PAGO = String(NEGOCIO.nombrePago || "Bre-B").trim();
+let ENLACE_PAGO = String(NEGOCIO.enlacePago || env.ENLACE_PAGO || "").trim();
+let NOMBRE_PAGO = String(NEGOCIO.nombrePago || "Bre-B").trim();
 const CARPETA_COMPROBANTES = () => path.join(CARPETA_DATOS, "comprobantes");
 const UNIDADES_PEDIDO_GRANDE = Number(SEP.unidadesPedidoGrande) || 4; // más que esto ocupa 2 cupos
 const CLAVE_ESP32 = String(env.ESP32_CLAVE || "").trim();
@@ -3099,12 +3138,12 @@ function datosMenuWeb() {
     mensajeCerrado: !SEPARAR_ACTIVO ? "Por ahora no se puede separar desde la página." : abierto() ? "" : mensajeCerrado(),
     direccionLocal: LOCAL,
     telefono: soloDigitos(NEGOCIO.telefonoPublico || NEGOCIO.telefono),
-    horario: String(NEGOCIO.horarioTexto || "").trim() || (ABRE != null && CIERRA != null ? `${textoDias()[0].toUpperCase()}${textoDias().slice(1)} de ${fmtHora(ABRE)} a ${fmtHora(CIERRA)}` : ""),
+    horario: siempreAbierto() ? "" : textoHorario(),
     enlaceMaps: String(NEGOCIO.enlaceGoogleMaps || "").trim(),
     enlaceResena: String(NEGOCIO.enlaceResena || NEGOCIO.enlaceGoogleMaps || "").trim(),
-    google: { estrellas: Number(NEGOCIO.googleEstrellas) || 0, resenas: Number(NEGOCIO.googleResenas) || 0 },
+    google: { ...GOOGLE },
     nequi: NEQUI,
-    whatsapp: soloDigitos(NEGOCIO.whatsappBot || env.NUMERO_BOT || ""),
+    whatsapp: WHATSAPP_BOT,
     opcionesLlegada: OPCIONES_LLEGADA,
     cupos: estadoCupos().opciones,
     salsas: SALSAS.incluidas || [],
@@ -3452,6 +3491,110 @@ function demasiadosIntentos(ip) {
   return lista.length > 20; // generoso: en la U muchos estudiantes salen por el mismo WiFi (misma IP)
 }
 
+// ======================= ⚙️ AJUSTES (desde la página /ajustes.html) =======================
+// Lo que se cambia en la página manda sobre menu.js y queda guardado en el disco. Necesita ADMIN_CLAVE en Railway
+// (distinta de la de cocina: quien atiende no debe poder cambiar, por ejemplo, el enlace de pago).
+const CLAVE_ADMIN = String(env.ADMIN_CLAVE || "").trim();
+let WHATSAPP_BOT = soloDigitos(NEGOCIO.whatsappBot || env.NUMERO_BOT || "");
+let GOOGLE = { estrellas: Number(NEGOCIO.googleEstrellas) || 0, resenas: Number(NEGOCIO.googleResenas) || 0 };
+let ajustes = {}; // solo lo que se cambió en la página
+const DEFECTO = {
+  minutosPreparacion: MIN_PREPARACION,
+  cuposPorFranja: CUPOS_FRANJA,
+  separarActivo: SEPARAR_ACTIVO,
+  enlacePago: ENLACE_PAGO,
+  nombrePago: NOMBRE_PAGO,
+  whatsappBot: WHATSAPP_BOT,
+  avisarCuandoQuedan: AVISAR_QUEDAN,
+  googleEstrellas: GOOGLE.estrellas,
+  googleResenas: GOOGLE.resenas,
+  tiempoEntrega: TIEMPO_BASE,
+};
+const horarioATexto = (h) => NOMBRES_DIAS.map((_, i) => (!h[i] ? null : h[i].todoElDia ? { abre: "00:00", cierra: "00:00", todoElDia: true } : { abre: hhmm(h[i].abre), cierra: hhmm(h[i].cierra) }));
+function aplicarAjustes() {
+  const v = { ...DEFECTO, ...ajustes };
+  MIN_PREPARACION = v.minutosPreparacion;
+  CUPOS_FRANJA = v.cuposPorFranja;
+  SEPARAR_ACTIVO = v.separarActivo;
+  ENLACE_PAGO = v.enlacePago;
+  NOMBRE_PAGO = v.nombrePago || "Bre-B";
+  WHATSAPP_BOT = v.whatsappBot;
+  AVISAR_QUEDAN = v.avisarCuandoQuedan;
+  GOOGLE = { estrellas: v.googleEstrellas, resenas: v.googleResenas };
+  if (TIEMPO_BASE !== v.tiempoEntrega) tiempoEntrega = v.tiempoEntrega; // si lo cambian aquí, reemplaza el /demora
+  TIEMPO_BASE = v.tiempoEntrega;
+  HORARIO = Array.isArray(ajustes.horario) ? ajustes.horario.map((h) => (!h ? null : h.todoElDia ? { abre: 0, cierra: 0, todoElDia: true } : { abre: aMinutos(h.abre), cierra: aMinutos(h.cierra) })) : horarioDeMenu();
+}
+function verAjustes() {
+  return {
+    ...DEFECTO,
+    ...ajustes,
+    horario: horarioATexto(HORARIO),
+    horarioTexto: textoHorario(),
+    abiertoAhora: abierto(),
+    cerradoManual,
+    mensajeCerrado: abierto() ? "" : mensajeCerrado(),
+  };
+}
+// Revisa y guarda lo que llega de la página. Devuelve un error en palabras, o "".
+function cambiarAjustes(b) {
+  const nuevo = { ...ajustes };
+  const numero = (campo, min, max) => {
+    if (b[campo] === undefined) return "";
+    const n = Math.round(Number(b[campo]));
+    if (!Number.isFinite(n) || n < min || n > max) return `${campo}: debe ser un número entre ${min} y ${max}.`;
+    nuevo[campo] = n;
+    return "";
+  };
+  const errores = [
+    numero("minutosPreparacion", 1, 60),
+    numero("cuposPorFranja", 0, 50),
+    numero("avisarCuandoQuedan", 0, 100),
+    numero("googleResenas", 0, 100000),
+  ];
+  if (b.googleEstrellas !== undefined) {
+    const n = Math.round(Number(b.googleEstrellas) * 10) / 10;
+    if (!(n >= 0 && n <= 5)) errores.push("Las estrellas de Google van de 0 a 5.");
+    else nuevo.googleEstrellas = n;
+  }
+  if (b.separarActivo !== undefined) nuevo.separarActivo = Boolean(b.separarActivo);
+  if (b.enlacePago !== undefined) {
+    const e = String(b.enlacePago || "").trim();
+    if (e && !/^https:\/\/[^\s<>"']{4,300}$/.test(e)) errores.push("El enlace de pago debe empezar por https://");
+    else nuevo.enlacePago = e;
+  }
+  if (b.nombrePago !== undefined) nuevo.nombrePago = cortar(String(b.nombrePago || "").trim(), 20) || "Bre-B";
+  if (b.whatsappBot !== undefined) {
+    let w = soloDigitos(b.whatsappBot);
+    if (w.length === 10) w = "57" + w;
+    if (w && !/^57\d{10}$/.test(w)) errores.push("El WhatsApp del bot debe tener 10 números.");
+    else nuevo.whatsappBot = w;
+  }
+  if (b.tiempoEntrega !== undefined) nuevo.tiempoEntrega = cortar(String(b.tiempoEntrega || "").trim(), 40) || DEFECTO.tiempoEntrega;
+  if (b.horario !== undefined) {
+    if (!Array.isArray(b.horario) || b.horario.length !== 7) errores.push("El horario debe tener los 7 días.");
+    else {
+      const h = b.horario.map((d, i) => {
+        if (!d) return null;
+        if (d.todoElDia) return { abre: "00:00", cierra: "00:00", todoElDia: true };
+        const a = aMinutos(d.abre);
+        const c = aMinutos(d.cierra);
+        if (a == null || c == null) return errores.push(`Revisa las horas del ${NOMBRES_DIAS[i]}.`), null;
+        if (a === c) return errores.push(`El ${NOMBRES_DIAS[i]} abre y cierra a la misma hora.`), null;
+        return { abre: hhmm(a), cierra: hhmm(c) };
+      });
+      nuevo.horario = h;
+    }
+  }
+  const error = errores.filter(Boolean).join(" ");
+  if (error) return error;
+  if (b.cerradoManual !== undefined) cerradoManual = Boolean(b.cerradoManual);
+  ajustes = nuevo;
+  aplicarAjustes();
+  guardarEstado();
+  return "";
+}
+
 // ======================= GUARDADO EN DISCO =======================
 // Clientes, pedidos y códigos se guardan en un archivo para que un reinicio de Railway no los borre.
 // En Railway: crea un Volume y móntalo (ej. en /data); el bot usa esa carpeta solo (RAILWAY_VOLUME_MOUNT_PATH).
@@ -3470,6 +3613,8 @@ function guardarEstado() {
       clientes: [...clientes.values()].map(({ memesVistos, ...c }) => c),
       porCodigo: [...porCodigo],
       agotados: [...agotados],
+      ajustes,
+      cerradoManual,
       agotadosAuto: [...agotadosAuto],
       sabores,
       inventario,
@@ -3512,6 +3657,8 @@ function cargarEstado() {
   }
   for (const [cod, num] of d.porCodigo || []) porCodigo.set(Number(cod), num);
   for (const id of d.agotados || []) if (PRODUCTOS[id]) agotados.add(id);
+  if (d.ajustes && typeof d.ajustes === "object") ajustes = d.ajustes;
+  cerradoManual = Boolean(d.cerradoManual);
   for (const id of d.agotadosAuto || []) if (PRODUCTOS[id]) agotadosAuto.add(id);
   for (const [id, lista] of Object.entries(d.sabores || {})) if (PRODUCTOS[id] && Array.isArray(lista)) sabores[id] = lista.map(String);
   for (const [k, n] of Object.entries(d.inventario || {})) if (PRODUCTOS[k.split("|")[0]] && Number.isFinite(Number(n))) inventario[k] = Number(n);
@@ -3526,6 +3673,7 @@ function cargarEstado() {
 }
 
 cargarEstado();
+aplicarAjustes();
 recalcularOpciones();
 const relojGuardado = setInterval(guardarEstado, 5 * 1000);
 relojGuardado.unref?.();
@@ -3562,6 +3710,7 @@ const CARPETA_WEB = path.join(path.dirname(fileURLToPath(import.meta.url)), "web
 app.set("trust proxy", 1); // Railway (un proxy) pone la IP real del visitante en x-forwarded-for
 app.get("/salud", (_req, res) => res.send(`${MARCA}: bot activo`));
 // Página principal con los datos del negocio para Google (nombre, dirección, teléfono, menú) en JSON-LD
+const hhmm = (min) => `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
 function datosGoogle() {
   const tel = soloDigitos(NEGOCIO.telefonoPublico || NEGOCIO.telefono);
   const base = urlPublica || "";
@@ -3581,14 +3730,18 @@ function datosGoogle() {
     ...(LOCAL ? { address: { "@type": "PostalAddress", streetAddress: LOCAL.split(",")[0].trim(), addressLocality: NEGOCIO.ciudad || "", addressRegion: NEGOCIO.departamento || "", addressCountry: "CO" } } : {}),
     ...(LOCAL_GPS ? { geo: { "@type": "GeoCoordinates", latitude: LOCAL_GPS.lat, longitude: LOCAL_GPS.lng } } : {}),
     ...(NEGOCIO.enlaceGoogleMaps ? { hasMap: NEGOCIO.enlaceGoogleMaps } : {}),
-    ...(ABRE != null && CIERRA != null
+    ...(!siempreAbierto()
       ? {
-          openingHoursSpecification: [{
-            "@type": "OpeningHoursSpecification",
-            dayOfWeek: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"].filter((_, i) => !DIAS_CERRADO.has(i)),
-            opens: `${String(Math.floor(ABRE / 60)).padStart(2, "0")}:${String(ABRE % 60).padStart(2, "0")}`,
-            closes: `${String(Math.floor(CIERRA / 60)).padStart(2, "0")}:${String(CIERRA % 60).padStart(2, "0")}`,
-          }],
+          openingHoursSpecification: HORARIO.map((h, i) =>
+            h
+              ? {
+                  "@type": "OpeningHoursSpecification",
+                  dayOfWeek: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][i],
+                  opens: h.todoElDia ? "00:00" : hhmm(h.abre),
+                  closes: h.todoElDia ? "23:59" : hhmm(h.cierra),
+                }
+              : null
+          ).filter(Boolean),
         }
       : {}),
     servesCuisine: "Comida rápida",
@@ -3644,6 +3797,20 @@ app.get("/api/cocina", (req, res) => {
   if (!claveValida(req.query.clave, CLAVE_COCINA_WEB)) return res.status(401).json({ error: "Clave incorrecta" });
   const cola = colaCocina();
   res.json({ luz: estadoLuz(), cola, separados: cola.filter((x) => x.origen !== "whatsapp"), nombrePago: NOMBRE_PAGO });
+});
+// ⚙️ Ajustes generales (clave de administrador)
+app.get("/api/ajustes", (req, res) => {
+  if (!CLAVE_ADMIN) return res.status(503).json({ error: "Falta ADMIN_CLAVE en Railway." });
+  if (!claveValida(req.query.clave, CLAVE_ADMIN)) return res.status(401).json({ error: "Clave incorrecta" });
+  res.json(verAjustes());
+});
+app.post("/api/ajustes", (req, res) => {
+  if (!CLAVE_ADMIN) return res.status(503).json({ error: "Falta ADMIN_CLAVE en Railway." });
+  if (!claveValida(req.query.clave, CLAVE_ADMIN)) return res.status(401).json({ error: "Clave incorrecta" });
+  if (demasiadosIntentos(req.ip)) return res.status(429).json({ error: "Muchos cambios seguidos. Espera unos minutos." });
+  const error = cambiarAjustes(req.body || {});
+  if (error) return res.status(400).json({ error });
+  res.json(verAjustes());
 });
 // Inventario: ver y cambiar lo que hay
 app.get("/api/cocina/inventario", (req, res) => {
@@ -3753,7 +3920,7 @@ app.listen(PORT, () => {
   console.log(`Bot de ${MARCA} corriendo en puerto ${PORT}`);
   console.log(
     `Equipo: ${EQUIPO.length} celular(es) | Modelo: ${GROQ_MODEL} | Barrios: ${BARRIOS.join(", ") || "todos"} | Horario: ${
-      ABRE != null && CIERRA != null ? `${textoDias()} ${fmtHora(ABRE)} a ${fmtHora(CIERRA)}` : "siempre abierto"
+      textoHorario()
     } | Nequi: ${NEQUI ? "sí" : "no"}`
   );
   console.log(

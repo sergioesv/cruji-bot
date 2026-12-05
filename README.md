@@ -35,6 +35,16 @@ Placa sencilla (ESP32 normal, una sola luz): `esp32/luz_pedidos/luz_pedidos.ino`
 2. Abre el `.ino` en el Arduino IDE, cambia las 4 líneas de CONFIGURACIÓN (WiFi, clave del WiFi, dirección, `ESP32_CLAVE`) y súbelo. Para la Waveshare: placa "ESP32S3 Dev Module".
 3. Respuesta de `/esp32`: `PARPADEO 2 PAGOS 1 LISTOS 0` (los ESP32 viejos solo leen las dos primeras palabras y siguen funcionando).
 
+## ⚙️ Ajustes (administrador)
+
+`https://www.papayanpopayan.com/ajustes.html?clave=ADMIN_CLAVE` (la clave queda guardada en el celular). Necesita la variable `ADMIN_CLAVE` en Railway, distinta de la de cocina.
+
+- **Horario por día**, con días cerrados y horarios que pasan de medianoche. El bot, la página y Google lo leen de aquí.
+- **Cerrar ya / Volver a abrir** para imprevistos (lo mismo que `/cerrar` y `/abrir`).
+- Minutos de preparación, cupos, enlace de pago Bre-B, WhatsApp del bot, tiempo de domicilio, aviso de inventario y estrellas de Google.
+
+Lo que se guarda aquí manda sobre `menu.js` y queda en el disco (Volume).
+
 ## Pantalla de cocina (cola en orden + pedidos de caja + pagos)
 
 `https://www.papayanpopayan.com/cocina.html?clave=TU_CLAVE` (la clave queda guardada en el celular).
