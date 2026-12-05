@@ -57,6 +57,11 @@
   .estado { text-align:center; padding:12px 8px; }
   .estado .icono { font-size:4rem; }
   .estado h2 { color:var(--tinta); font-size:1.5rem; text-transform:none; letter-spacing:0; text-shadow:none; }
+  .pago { margin-top:14px; padding:14px; border-radius:14px; border:1px solid var(--cian); background:rgba(77,141,255,.08); text-align:left; }
+  .pago p { margin:6px 0 10px; color:var(--suave); font-size:.92rem; }
+  .pago.ok { border-color:var(--ok); background:rgba(92,242,122,.08); }
+  .pago-btn { display:block; text-align:center; padding:13px; border-radius:12px; background:var(--cian); color:#fff; font-weight:800; text-decoration:none; margin-top:8px; cursor:pointer; }
+  .pago-btn.sec { background:transparent; border:1px solid var(--cian); color:var(--cian); }
   .codigo { font-size:2.6rem; font-weight:800; color:var(--cian); text-shadow:0 0 12px rgba(77,141,255,.7); }
   .pasos { display:flex; justify-content:space-between; margin:22px 0; }
   .pasos div { flex:1; text-align:center; font-size:.85rem; color:#5d544c; }
@@ -121,8 +126,17 @@
     </div>
     <div class="caja">
       <div id="estLista" style="white-space:pre-line"></div>
-      <div style="margin-top:6px"><b>Total: <span id="estTotal"></span></b> · pagas al recoger</div>
+      <div style="margin-top:6px"><b>Total: <span id="estTotal"></span></b> · <span id="estPagoTxt">pagas al recoger</span></div>
       <div id="estDireccion" style="margin-top:6px"></div>
+    </div>
+    <div class="pago oculto" id="pago">
+      <b id="pagoTitulo">💳 ¿Quieres pagar de una y no hacer fila?</b>
+      <p id="pagoTexto"></p>
+      <div id="pagoAcciones">
+        <a class="pago-btn" id="pagoEnlace" target="_blank" rel="noopener">1. Pagar con Bre-B</a>
+        <label class="pago-btn sec">2. Subir pantallazo del pago<input type="file" accept="image/*" id="pagoFoto" hidden></label>
+      </div>
+      <div class="error" id="pagoError"></div>
     </div>
     <p style="margin-top:18px"><small style="color:var(--suave)">Deja esta página abierta: se actualiza sola.</small></p>
     <p><a href="#" id="otroPedido">Hacer otro pedido</a></p>
@@ -427,11 +441,70 @@ function pintarEstado(d) {
     if (navigator.vibrate) navigator.vibrate([300, 150, 300]);
     try { const a = new AudioContext(), o = a.createOscillator(); o.connect(a.destination); o.frequency.value = 880; o.start(); o.stop(a.currentTime + 0.4); } catch (_) {}
   }
+  pintarPago(d);
   ultimoEstado = d.estado;
   if (["entregado", "cancelado"].includes(d.estado)) { clearInterval(sondeo); localStorage.removeItem("pedido"); }
 }
 
+// Pago anticipado: paga con el enlace, sube el pantallazo y en el local lo confirman
+let tokenActual = null;
+function pintarPago(d) {
+  const caja = $("pago");
+  const activo = d.enlacePago && !["entregado", "cancelado"].includes(d.estado);
+  caja.classList.toggle("oculto", !activo);
+  $("estPagoTxt").textContent = d.pago === "ok" ? "✅ pagado" : d.pago === "por_revisar" ? "pago en revisión" : "pagas al recoger";
+  if (!activo) return;
+  const nombre = d.nombrePago || "Bre-B";
+  caja.classList.toggle("ok", d.pago === "ok");
+  $("pagoEnlace").href = d.enlacePago;
+  $("pagoEnlace").textContent = `1. Pagar ${pesos(d.total)} con ${nombre}`;
+  const [titulo, texto, botones] = {
+    al_recoger: ["💳 ¿Quieres pagar de una y no hacer fila?", `Es opcional. Paga exactamente ${pesos(d.total)} y sube el pantallazo; si no, pagas al recoger.`, true],
+    por_revisar: ["⏳ Revisando tu pago…", "Ya recibimos tu pantallazo. En un momento lo confirmamos.", false],
+    ok: ["✅ ¡Pago confirmado!", "Solo llega, di tu nombre o tu número y recoge 😎", false],
+    rechazado: ["😕 No vimos tu pago", "No nos aparece. Si ya pagaste, sube otro pantallazo; si no, pagas al recoger.", true],
+  }[d.pago] || ["", "", false];
+  $("pagoTitulo").textContent = titulo;
+  $("pagoTexto").textContent = texto;
+  $("pagoAcciones").classList.toggle("oculto", !botones);
+}
+
+// Achica la foto en el celular (máx. 1280 px, JPG) para que suba rápido con datos móviles
+function achicarFoto(archivo) {
+  return new Promise((ok, mal) => {
+    const img = new Image();
+    img.onload = () => {
+      const escala = Math.min(1, 1280 / Math.max(img.width, img.height));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.width * escala); c.height = Math.round(img.height * escala);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(img.src);
+      ok(c.toDataURL("image/jpeg", 0.75));
+    };
+    img.onerror = () => mal(new Error("No pude abrir esa imagen."));
+    img.src = URL.createObjectURL(archivo);
+  });
+}
+$("pagoFoto").onchange = async (e) => {
+  const archivo = e.target.files[0];
+  e.target.value = "";
+  if (!archivo || !tokenActual) return;
+  $("pagoError").textContent = "";
+  $("pagoTexto").textContent = "Subiendo pantallazo…";
+  try {
+    const imagen = await achicarFoto(archivo);
+    const r = await fetch(`/api/separado/${tokenActual}/comprobante`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ imagen }) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || "No se pudo subir. Intenta otra vez.");
+    pintarEstado(d);
+  } catch (err) {
+    $("pagoError").textContent = err.message;
+    $("pagoTexto").textContent = "";
+  }
+};
+
 function mostrarEstado(token, datos) {
+  tokenActual = token;
   $("vistaPedido").classList.add("oculto");
   $("barra").classList.add("oculto");
   document.body.classList.add("con-estado");

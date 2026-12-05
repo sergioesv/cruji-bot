@@ -2397,9 +2397,10 @@ function comandoDeBoton(id) {
   return `/${[cmd, x, y].filter(Boolean).join(" ")}`;
 }
 
-async function comandoEquipo(a, texto) {
+async function comandoEquipo(a, texto, responder = null) {
   const t = texto.trim();
-  const responderA = (msg, botones = null) => (botones?.length ? enviarBotones(a, msg, botones, "") : enviarTexto(a, msg));
+  // responder: la pantalla de cocina recibe la respuesta en la página en vez de por WhatsApp
+  const responderA = responder || ((msg, botones = null) => (botones?.length ? enviarBotones(a, msg, botones, "") : enviarTexto(a, msg)));
 
   // #7 mensaje / #7 bot
   const m = t.match(/^#\s*(\d+)\s*([\s\S]*)$/);
@@ -2902,6 +2903,10 @@ const MIN_NO_RECOGIDO = Number(SEP.minutosNoRecogido) || 40; // pasa la hora de 
 // y debe dejar espacio a los que piden en el mostrador. Se cuentan por franja de la HORA DE COCINAR.
 const MIN_FRANJA = Math.max(5, Number(SEP.minutosFranja) || 10);
 const CUPOS_FRANJA = Math.max(0, Number(SEP.cuposPorFranja ?? 3)); // 0 = sin límite
+// Pago anticipado: enlace de Bre-B (o del banco). El cliente paga, sube el pantallazo y alguien lo confirma en la cocina.
+const ENLACE_PAGO = String(NEGOCIO.enlacePago || env.ENLACE_PAGO || "").trim();
+const NOMBRE_PAGO = String(NEGOCIO.nombrePago || "Bre-B").trim();
+const CARPETA_COMPROBANTES = () => path.join(CARPETA_DATOS, "comprobantes");
 const UNIDADES_PEDIDO_GRANDE = Number(SEP.unidadesPedidoGrande) || 4; // más que esto ocupa 2 cupos
 const CLAVE_ESP32 = String(env.ESP32_CLAVE || "").trim();
 const CLAVE_COCINA_WEB = String(env.COCINA_CLAVE || env.ESP32_CLAVE || "").trim();
@@ -2976,22 +2981,15 @@ function estadoPublico(s) {
     llegada: s.llegada,
     horaLlegada: fmtHoraTs(s.llegada),
     direccionLocal: LOCAL,
+    pago: s.pago || "al_recoger",
+    enlacePago: ENLACE_PAGO,
+    nombrePago: NOMBRE_PAGO,
   };
 }
 
-function crearSeparado(body, ip) {
-  if (!SEPARAR_ACTIVO) return { error: "Por ahora no se puede separar desde la página." };
-  if (!abierto()) return { error: mensajeCerrado() };
-  const nombre = cortar(String(body?.nombre || "").replace(/\s+/g, " ").trim(), 40);
-  if (nombre.length < 2) return { error: "Escribe tu nombre para saber de quién es el pedido." };
-  let tel = soloDigitos(body?.telefono);
-  if (tel.length === 10) tel = "57" + tel;
-  if (!/^57\d{10}$/.test(tel)) return { error: "Escribe tu celular (10 números) por si hay que avisarte algo." };
-  const llegaEn = Number(body?.llegaEn);
-  if (!OPCIONES_LLEGADA.includes(llegaEn)) return { error: "Elige en cuánto tiempo llegas." };
-
+function armarItems(lista, { notaLibre = false } = {}) {
   const items = [];
-  for (const it of Array.isArray(body?.items) ? body.items.slice(0, 20) : []) {
+  for (const it of Array.isArray(lista) ? lista.slice(0, 30) : []) {
     const p = PRODUCTOS[it?.id];
     const cantidad = Math.min(15, Math.floor(Number(it?.cantidad)));
     if (!p || esAdicion(it.id) || !(cantidad > 0)) continue; // las adiciones solo van dentro de un producto
@@ -3015,10 +3013,29 @@ function crearSeparado(body, ip) {
       const no = todas.filter((x) => !si.includes(x));
       salsas = !no.length ? "" : !si.length ? "SIN SALSAS" : no.length <= si.length ? `sin ${no.join(", ").toLowerCase()}` : `solo ${si.join(", ").toLowerCase()}`;
     }
+    // En caja se escribe a mano lo especial de cada unidad ("sin piña", "bien tostada")
+    if (notaLibre && it.nota) salsas = cortar(String(it.nota).replace(/\s+/g, " ").trim(), 60);
     const previo = items.find((x) => x.id === it.id && x.nota === opcion && x.salsas === salsas && JSON.stringify(x.adiciones) === JSON.stringify(adiciones));
     if (previo) previo.cantidad += cantidad;
     else items.push({ id: it.id, cantidad, nota: opcion, adiciones, salsas });
   }
+  return { items };
+}
+
+function crearSeparado(body, ip) {
+  if (!SEPARAR_ACTIVO) return { error: "Por ahora no se puede separar desde la página." };
+  if (!abierto()) return { error: mensajeCerrado() };
+  const nombre = cortar(String(body?.nombre || "").replace(/\s+/g, " ").trim(), 40);
+  if (nombre.length < 2) return { error: "Escribe tu nombre para saber de quién es el pedido." };
+  let tel = soloDigitos(body?.telefono);
+  if (tel.length === 10) tel = "57" + tel;
+  if (!/^57\d{10}$/.test(tel)) return { error: "Escribe tu celular (10 números) por si hay que avisarte algo." };
+  const llegaEn = Number(body?.llegaEn);
+  if (!OPCIONES_LLEGADA.includes(llegaEn)) return { error: "Elige en cuánto tiempo llegas." };
+
+  const armado = armarItems(body?.items);
+  if (armado.error) return armado;
+  const items = armado.items;
   if (!items.length) return { error: "Elige al menos un producto." };
   if (unidades(items) > MAX_UNIDADES_WEB)
     return { error: `Para más de ${MAX_UNIDADES_WEB} unidades escríbenos por WhatsApp y lo cuadramos 😊` };
@@ -3056,6 +3073,8 @@ function crearSeparado(body, ip) {
     total: subtotal,
     ts: ahora(),
     llegada: ahora() + llegaEn * MIN,
+    origen: "web",
+    pago: "al_recoger", // al_recoger → por_revisar (subió pantallazo) → ok / rechazado
     estado: "nuevo", // nuevo → preparando → listo → entregado (o cancelado)
     vistoLuz: false, // alguien en cocina ya tocó el botón del ESP32 (o marcó el pedido)
     alertado: false,
@@ -3071,6 +3090,97 @@ function crearSeparado(body, ip) {
     botonesSeparado(s)
   ).catch((e) => console.error("Aviso de separado:", e.message));
   return { ok: true, separado: s };
+}
+
+// PEDIDO DE CAJA: el que pide en el mostrador también entra a la cola, para que cocina no dependa de la memoria.
+// Ocupa cupo igual que los de la página: si el mostrador está lleno, la página ofrece horas más tarde.
+function crearPedidoCaja(body) {
+  const armado = armarItems(body?.items, { notaLibre: true });
+  if (armado.error) return armado;
+  const items = armado.items;
+  if (!items.length) return { error: "Toca al menos un producto." };
+  const precioDe = (id) => Number(PRODUCTOS[id].precio) || 0;
+  const total = items.reduce((t, i) => t + (precioDe(i.id) + i.adiciones.reduce((u, a) => u + precioDe(a.id) * a.cantidad, 0)) * i.cantidad, 0);
+  const codigo = ++contador;
+  const s = {
+    codigo,
+    token: crypto.randomBytes(12).toString("hex"),
+    nombre: cortar(String(body?.nombre || "").replace(/\s+/g, " ").trim(), 30) || `Caja #${codigo}`,
+    telefono: "",
+    items,
+    lista: items
+      .map((i) => `${i.cantidad}x ${nombreItem(i)}${i.adiciones.map((a) => ` + ${a.cantidad > 1 ? a.cantidad + " " : ""}${etiquetaAdicion(a.id)}`).join("")}${i.salsas ? ` — ${i.salsas}` : ""}`)
+      .join("\n"),
+    notas: cortar(String(body?.notas || "").replace(/\s+/g, " ").trim(), 120),
+    total,
+    ts: ahora(),
+    llegada: ahora() + MIN_PREPARACION * MIN, // está ahí esperando: se cocina ya
+    origen: "caja",
+    pago: ["ok", "al_recoger"].includes(body?.pago) ? body.pago : "al_recoger",
+    estado: "nuevo",
+    vistoLuz: false,
+    alertado: true, // no se avisa "no lo recogió": está en el local
+    actualizado: ahora(),
+  };
+  separados.push(s);
+  guardarEstado();
+  return { ok: true, separado: s };
+}
+
+// Pantallazo del pago: llega como JPG (la página lo achica antes de subirlo)
+function guardarComprobante(s, dataUrl) {
+  const m = String(dataUrl || "").match(/^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/);
+  if (!m) return "Sube una foto o pantallazo del pago.";
+  const buf = Buffer.from(m[1], "base64");
+  if (buf.length < 2000 || buf.length > 1.5 * 1024 * 1024 || buf[0] !== 0xff || buf[1] !== 0xd8) return "La imagen no sirvió. Intenta con otro pantallazo.";
+  if ((s.comprobantes || 0) >= 3) return "Ya subiste varios pantallazos. Si hay un problema, escríbenos.";
+  fs.mkdirSync(CARPETA_COMPROBANTES(), { recursive: true });
+  fs.writeFileSync(path.join(CARPETA_COMPROBANTES(), `${s.codigo}-${s.token}.jpg`), buf);
+  s.comprobantes = (s.comprobantes || 0) + 1;
+  s.pago = "por_revisar";
+  s.pagoVisto = false;
+  s.actualizado = ahora();
+  guardarEstado();
+  avisarEquipo(`💳 ${s.nombre} (#${s.codigo}) subió el pantallazo del pago: ${pesos(s.total)}.\nRevísalo en tu ${NOMBRE_PAGO} y confírmalo en la pantalla de cocina.`).catch(() => {});
+  return "";
+}
+const archivoComprobante = (s) => path.join(CARPETA_COMPROBANTES(), `${s.codigo}-${s.token}.jpg`);
+
+// Cola única de cocina, EN ORDEN: página, caja y WhatsApp. Primero lo que toca cocinar antes.
+function colaCocina() {
+  const t = ahora();
+  const cola = separados.filter(separadoActivo).map((s) => ({
+    ...estadoPublico(s),
+    origen: s.origen || "web",
+    telefono: s.telefono,
+    cocinarA: fmtHoraTs(horaDeCocinar(s)),
+    orden: Math.max(horaDeCocinar(s), s.ts),
+    tocaCocinar: horaDeCocinar(s) <= t,
+    comprobante: s.pago === "por_revisar" || (s.comprobantes > 0 && s.pago !== "al_recoger"),
+  }));
+  for (const c of clientes.values()) {
+    const p = c.pedido;
+    if (!p || p.estado !== "recibido") continue;
+    cola.push({
+      codigo: p.codigo,
+      nombre: c.nombre || "Cliente",
+      lista: p.lista,
+      notas: [p.salsas ? `Salsas: ${p.salsas}` : "", p.notas || ""].filter(Boolean).join(" · "),
+      total: p.total,
+      estado: "nuevo",
+      origen: "whatsapp",
+      entrega: p.entrega === "recoger" ? "recoger" : "domicilio",
+      direccion: p.entrega === "recoger" ? "" : [p.barrio, p.direccion].filter(Boolean).join(", "),
+      telefono: c.num,
+      pago: p.pago === "nequi" ? (p.pagoVerificado ? "ok" : p.comprobante ? "por_revisar" : "pendiente") : "al_recoger",
+      orden: p.ts,
+      tocaCocinar: true,
+      horaLlegada: "",
+      cocinarA: fmtHoraTs(p.ts),
+    });
+  }
+  cola.sort((a, b) => (a.estado === "listo") - (b.estado === "listo") || a.orden - b.orden);
+  return cola;
 }
 
 function botonesSeparado(s) {
@@ -3093,7 +3203,7 @@ async function comandoSeparado(cmd, arg, responderA) {
   if (cmd === "listo" || cmd === "salio") {
     s.estado = "listo";
     s.listoEn = ahora();
-    return responderA(`✅ Separado #${s.codigo} listo. ${s.nombre} lo ve en la página.`, botonesSeparado(s));
+    return responderA(s.origen === "caja" ? `✅ #${s.codigo} ${s.nombre} listo.` : `✅ Separado #${s.codigo} listo. ${s.nombre} lo ve en la página.`, botonesSeparado(s));
   }
   if (cmd === "entregado") {
     s.estado = "entregado";
@@ -3127,7 +3237,14 @@ function estadoLuz() {
   const proximos = separados.filter((s) => ["nuevo", "preparando"].includes(s.estado) && horaDeCocinar(s) > t);
   const proximoEn = proximos.length ? Math.ceil((Math.min(...proximos.map(horaDeCocinar)) - t) / MIN) : null;
   const modo = sinVer.length ? "PARPADEO" : enPreparacion.length ? "FIJO" : "APAGADO";
-  return { modo, sinVer: sinVer.length, enPreparacion: enPreparacion.length, codigos: [...sinVer, ...enPreparacion], proximoEn };
+  // Pagos por revisar (luz azul para quien atiende) y pedidos listos esperando que los recojan (luz verde)
+  let pagos = separados.filter((s) => separadoActivo(s) && s.pago === "por_revisar").length;
+  for (const c of clientes.values()) {
+    const p = c.pedido;
+    if (p && ["recibido", "en_camino"].includes(p.estado) && p.pago === "nequi" && p.comprobante && !p.pagoVerificado) pagos++;
+  }
+  const listos = separados.filter((s) => s.estado === "listo").length;
+  return { modo, sinVer: sinVer.length, enPreparacion: enPreparacion.length, codigos: [...sinVer, ...enPreparacion], proximoEn, pagos, listos };
 }
 
 // Botón del ESP32 (o /visto): "ya lo vi, lo estoy haciendo" → deja de parpadear
@@ -3154,13 +3271,17 @@ function apagarLuz() {
 async function revisarSeparados() {
   const t = ahora();
   for (const s of separados) {
-    if (separadoActivo(s) && !s.alertado && t > s.llegada + MIN_NO_RECOGIDO * MIN) {
+    if (separadoActivo(s) && !s.alertado && s.telefono && t > s.llegada + MIN_NO_RECOGIDO * MIN) {
       s.alertado = true;
       await avisarEquipo(`⏰ ${s.nombre} no ha recogido el separado #${s.codigo} (${s.lista}). Iba a llegar a las ${fmtHoraTs(s.llegada)}.\n📱 wa.me/${s.telefono}`, EQUIPO, botonesSeparado(s));
     }
   }
   // Limpieza: lo terminado hace más de 12 h se borra
-  separados = separados.filter((s) => separadoActivo(s) || t - s.actualizado < T.limpieza);
+  separados = separados.filter((s) => {
+    const queda = separadoActivo(s) || t - s.actualizado < T.limpieza;
+    if (!queda && s.comprobantes) fs.rm(archivoComprobante(s), { force: true }, () => {});
+    return queda;
+  });
 }
 const relojSeparados = setInterval(() => revisarSeparados().catch((e) => console.error("Error en separados:", e.message)), 30 * 1000);
 relojSeparados.unref?.();
@@ -3342,31 +3463,78 @@ app.get("/esp32", (req, res) => {
   if (!CLAVE_ESP32) return res.status(503).type("text").send("FALTA_CLAVE");
   if (!claveValida(req.query.clave, CLAVE_ESP32)) return res.status(401).type("text").send("CLAVE_MALA");
   const l = estadoLuz();
-  res.type("text").send(`${l.modo} ${l.sinVer + l.enPreparacion}`);
+  res.type("text").send(`${l.modo} ${l.sinVer + l.enPreparacion} PAGOS ${l.pagos} LISTOS ${l.listos}`);
 });
 // Botón del ESP32: "ya lo vi"
 app.post("/esp32/visto", (req, res) => {
   if (!claveValida(req.query.clave, CLAVE_ESP32) && !claveValida(req.query.clave, CLAVE_COCINA_WEB)) return res.status(401).type("text").send("CLAVE_MALA");
   apagarLuz();
   const l = estadoLuz();
-  res.type("text").send(`${l.modo} ${l.sinVer + l.enPreparacion}`);
+  res.type("text").send(`${l.modo} ${l.sinVer + l.enPreparacion} PAGOS ${l.pagos} LISTOS ${l.listos}`);
 });
 // Para la pantalla de cocina (cocina.html): todo en JSON
 app.get("/api/cocina", (req, res) => {
   if (!claveValida(req.query.clave, CLAVE_COCINA_WEB)) return res.status(401).json({ error: "Clave incorrecta" });
-  res.json({
-    luz: estadoLuz(),
-    separados: separados.filter(separadoActivo).map((s) => ({ ...estadoPublico(s), telefono: s.telefono, cocinarA: fmtHoraTs(horaDeCocinar(s)), tocaCocinar: horaDeCocinar(s) <= ahora() })),
-  });
+  const cola = colaCocina();
+  res.json({ luz: estadoLuz(), cola, separados: cola.filter((x) => x.origen !== "whatsapp"), nombrePago: NOMBRE_PAGO });
 });
+// Lo que sirve para armar pedidos de caja
+app.get("/api/cocina/menu", (req, res) => {
+  if (!claveValida(req.query.clave, CLAVE_COCINA_WEB)) return res.status(401).json({ error: "Clave incorrecta" });
+  res.json(datosMenuWeb());
+});
+app.post("/api/cocina/caja", (req, res) => {
+  if (!claveValida(req.query.clave, CLAVE_COCINA_WEB)) return res.status(401).json({ error: "Clave incorrecta" });
+  const r = crearPedidoCaja(req.body);
+  if (r.error) return res.status(400).json({ error: r.error });
+  res.json({ ok: true, codigo: r.separado.codigo });
+});
+app.get("/api/cocina/comprobante/:codigo", (req, res) => {
+  if (!claveValida(req.query.clave, CLAVE_COCINA_WEB)) return res.status(401).end();
+  const s = separadoPorCodigo(req.params.codigo);
+  if (!s || !s.comprobantes || !fs.existsSync(archivoComprobante(s))) return res.status(404).end();
+  res.set("Cache-Control", "no-store").sendFile(archivoComprobante(s));
+});
+// Acciones de la pantalla: usan los mismos comandos que el equipo escribe por WhatsApp (/listo 23, /pagook 23…)
 app.post("/api/cocina/:codigo/:accion", async (req, res) => {
   if (!claveValida(req.query.clave, CLAVE_COCINA_WEB)) return res.status(401).json({ error: "Clave incorrecta" });
-  const accion = { listo: "listo", entregado: "entregado", cancelar: "cancelar" }[req.params.accion];
-  if (!accion) return res.status(400).json({ error: "Acción desconocida" });
-  const hecho = await comandoSeparado(accion, String(req.params.codigo), async () => true);
-  if (hecho === false) return res.status(404).json({ error: "No encontré ese separado" });
+  const codigo = String(Number(req.params.codigo));
+  const accion = req.params.accion;
+  const s = separadoPorCodigo(codigo);
+  if (s && ["pagook", "pagomal"].includes(accion)) {
+    s.pago = accion === "pagook" ? "ok" : "rechazado";
+    s.actualizado = ahora();
+    guardarEstado();
+    return res.json({ ok: true, mensaje: accion === "pagook" ? `✅ Pago del #${codigo} confirmado.` : `❌ El #${codigo} paga al recoger.` });
+  }
+  if (s && accion === "cobrado") {
+    s.pago = "ok";
+    s.actualizado = ahora();
+    guardarEstado();
+    return res.json({ ok: true });
+  }
+  const comando = { listo: "listo", salio: "salio", salioigual: "salio", entregado: "entregado", cancelar: "cancelar", pagook: "pagook", pagomal: "pagomal" }[accion];
+  if (!comando) return res.status(400).json({ error: "Acción desconocida" });
+  const respuestas = [];
+  try {
+    await comandoEquipo(null, `/${comando} ${codigo}${accion === "salioigual" ? " si" : ""}`, async (msg) => respuestas.push(msg));
+  } catch (e) {
+    return res.status(500).json({ error: e.message });
+  }
   guardarEstado();
-  res.json({ ok: true });
+  const mensaje = respuestas.join("\n");
+  if (/^No encontr/.test(mensaje)) return res.status(404).json({ error: mensaje });
+  res.json({ ok: true, mensaje, confirmar: /Salir igual|NO está verificado/.test(mensaje) });
+});
+// El cliente sube el pantallazo del pago desde la página
+app.post("/api/separado/:token/comprobante", (req, res) => {
+  if (demasiadosIntentos(req.ip)) return res.status(429).json({ error: "Muchos intentos seguidos. Espera unos minutos 🙏" });
+  const s = separados.find((x) => x.token === req.params.token);
+  if (!s || !separadoActivo(s)) return res.status(404).json({ error: "No encontré ese pedido." });
+  if (s.pago === "ok") return res.json(estadoPublico(s));
+  const error = guardarComprobante(s, req.body?.imagen);
+  if (error) return res.status(400).json({ error });
+  res.json(estadoPublico(s));
 });
 
 app.get("/webhook", (req, res) => {

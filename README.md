@@ -14,24 +14,36 @@ La página se queda mostrando cómo va su pedido (separado → en cocina → lis
 - Ajustes en `menu.js` → `separar` (minutos de preparación, opciones de llegada, límites).
 - El logo está en `web/logo.jpg`.
 
-## Luz del local (ESP32)
+## Luces de cocina (ESP32)
 
-| Luz | Qué significa |
-|---|---|
-| **Parpadea** | Hay que cocinar YA: llegó un pedido de WhatsApp, o le llegó la hora a un separado |
-| **Fija** | Alguien viene en camino y su pedido se está preparando |
-| **Apagada** | Nada pendiente |
+**Recomendado: Waveshare ESP32-S3-Relay-6CH** → `esp32/luz_pedidos_s3_relay6ch/luz_pedidos_s3_relay6ch.ino`
 
-El botón del ESP32 (o `/visto` por WhatsApp, o "💡 Ya lo vi" en la pantalla de cocina) significa "ya lo vi": deja de parpadear. Cuando marcan el pedido como listo, se apaga.
+| Relé | Color | Qué significa | Se apaga cuando… |
+|---|---|---|---|
+| CH1 | 🔴 Rojo | Hay que cocinar YA y nadie lo ha visto (caja, WhatsApp o separado al que le llegó la hora) | tocan "Ya lo vi" (botón BOOT, pantalla o `/visto`) |
+| CH2 | 🟡 Amarillo | Hay pedidos en preparación | los marcan listos |
+| CH3 | 🔵 Azul | Alguien pagó y subió el pantallazo | quien atiende toca "Pago OK" o "No llegó" |
+| CH4 | 🟢 Verde | Hay pedidos listos esperando que los recojan | los marcan "Lo recogió" |
+| CH5 | 📢 Sirena (opcional) | Suena unos segundos cuando entra algo nuevo | sola |
+
+El LED RGB de la placa repite el color más importante y el pito suena: 3 agudos = pedido nuevo, 2 graves = pago. Si nadie toca "Ya lo vi", vuelve a pitar cada 30 s.
+
+Placa sencilla (ESP32 normal, una sola luz): `esp32/luz_pedidos/luz_pedidos.ino`.
 
 **Pasos**
 1. En Railway agrega la variable `ESP32_CLAVE` con una clave larga inventada.
-2. Abre `esp32/luz_pedidos/luz_pedidos.ino` en el Arduino IDE (placa "ESP32 Dev Module"), cambia las 4 líneas de CONFIGURACIÓN (WiFi, clave del WiFi, dirección del bot, `ESP32_CLAVE`) y súbelo.
-3. Sin nada más, usa el LED azul de la placa (GPIO 2) y el botón BOOT (GPIO 0). Para un bombillo o tira LED de verdad, conecta un **módulo relé** (o MOSFET para tiras de 12 V) al GPIO 2. Buzzer opcional en GPIO 4.
+2. Abre el `.ino` en el Arduino IDE, cambia las 4 líneas de CONFIGURACIÓN (WiFi, clave del WiFi, dirección, `ESP32_CLAVE`) y súbelo. Para la Waveshare: placa "ESP32S3 Dev Module".
+3. Respuesta de `/esp32`: `PARPADEO 2 PAGOS 1 LISTOS 0` (los ESP32 viejos solo leen las dos primeras palabras y siguen funcionando).
 
-## Pantalla de cocina
+## Pantalla de cocina (cola en orden + pedidos de caja + pagos)
 
-`https://tu-bot.up.railway.app/cocina.html?clave=TU_CLAVE` → lista de separados con la hora a la que toca cocinar cada uno, y botones Listo / Lo recogió / Cancelar. Usa `ESP32_CLAVE` (o `COCINA_CLAVE` si pones una distinta).
+`https://www.papayanpopayan.com/cocina.html?clave=TU_CLAVE` (la clave queda guardada en el celular).
+
+- **🍳 Cola:** TODOS los pedidos en un solo lugar y numerados en el orden en que hay que cocinarlos: los de la página, los de la caja y los de WhatsApp. Así nadie depende de la memoria.
+- **➕ Pedido de caja:** quien atiende toca los productos, las adiciones y escribe "sin piña"; queda en la cola y prende el rojo. Los pedidos de caja también ocupan cupo, así la página no promete de más cuando el mostrador está lleno.
+- **💳 Pagos:** el cliente paga con el enlace de Bre-B desde la página y sube el pantallazo → luz azul → "👀 Ver pantallazo", revisas tu app y tocas "✅ Pago OK" o "❌ No llegó". El cliente lo ve en su página.
+
+Para activar el pago anticipado pega tu enlace en `menu.js` → `enlacePago` (o la variable `ENLACE_PAGO` en Railway).
 
 ## Comandos nuevos por WhatsApp (celular de cocina)
 
