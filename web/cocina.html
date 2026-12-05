@@ -4,77 +4,295 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Cocina · separados</title>
+<title>Cocina · Papayán</title>
 <style>
-  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:#1b1b1b; color:#f1f1f1; }
-  header { padding:14px 16px; display:flex; align-items:center; gap:12px; background:#111; position:sticky; top:0; }
-  header h1 { font-size:1.2rem; margin:0; flex:1; }
-  #luz { width:22px; height:22px; border-radius:50%; background:#444; }
-  #luz.FIJO { background:#ffd43b; box-shadow:0 0 14px #ffd43b; }
-  #luz.PARPADEO { background:#ff6b6b; box-shadow:0 0 14px #ff6b6b; animation:par 0.6s infinite; }
-  @keyframes par { 50% { opacity:.2; } }
-  main { padding:12px; max-width:700px; margin:0 auto; }
-  .tarjeta { background:#2a2a2a; border-radius:14px; padding:14px; margin-bottom:12px; border-left:6px solid #555; }
-  .tarjeta.toca { border-left-color:#ff6b6b; }
-  .tarjeta.listo { border-left-color:#51cf66; }
-  .cab { display:flex; justify-content:space-between; font-size:1.1rem; font-weight:700; }
-  .lista { font-size:1.2rem; margin:8px 0; white-space:pre-line; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:#141414; color:#f1f1f1; }
+  header { padding:10px 12px; display:flex; align-items:center; gap:10px; background:#0b0b0b; position:sticky; top:0; z-index:5; border-bottom:1px solid #2a2a2a; }
+  header h1 { font-size:1.05rem; margin:0; flex:1; }
+  .luces { display:flex; gap:6px; }
+  .luces span { width:18px; height:18px; border-radius:50%; background:#333; }
+  .luces .rojo.on { background:#ff4d4d; box-shadow:0 0 12px #ff4d4d; animation:par .6s infinite; }
+  .luces .amarillo.on { background:#ffd43b; box-shadow:0 0 12px #ffd43b; }
+  .luces .azul.on { background:#4d8dff; box-shadow:0 0 12px #4d8dff; animation:par 1.2s infinite; }
+  .luces .verde.on { background:#51cf66; box-shadow:0 0 12px #51cf66; }
+  @keyframes par { 50% { opacity:.25; } }
+  #visto { background:#ffd43b; color:#000; border:none; border-radius:10px; padding:10px 12px; font-weight:800; cursor:pointer; }
+  nav { display:flex; background:#0b0b0b; position:sticky; top:59px; z-index:4; }
+  nav button { flex:1; padding:12px; background:none; border:none; border-bottom:3px solid transparent; color:#aaa; font-size:1rem; font-weight:700; cursor:pointer; }
+  nav button.sel { color:#fff; border-bottom-color:#ff6a00; }
+  main { padding:12px; max-width:760px; margin:0 auto; }
+  .aviso-pagos { background:#14264d; border:1px solid #4d8dff; color:#cfe0ff; border-radius:12px; padding:10px 14px; margin-bottom:12px; font-weight:700; }
+  .titulo-seccion { color:#888; font-size:.85rem; text-transform:uppercase; letter-spacing:.06em; margin:16px 4px 8px; }
+  .tarjeta { background:#222; border-radius:14px; padding:12px 14px; margin-bottom:10px; border-left:6px solid #555; display:grid; grid-template-columns:auto 1fr; gap:0 12px; }
+  .tarjeta.toca { border-left-color:#ff4d4d; }
+  .tarjeta.prep { border-left-color:#ffd43b; }
+  .tarjeta.listo { border-left-color:#51cf66; opacity:.85; }
+  .turno { font-size:2rem; font-weight:900; color:#ff8a3d; min-width:44px; text-align:center; line-height:1.1; }
+  .turno small { display:block; font-size:.65rem; color:#888; font-weight:600; }
+  .cab { display:flex; justify-content:space-between; gap:8px; font-size:1.05rem; font-weight:800; }
+  .origen { font-size:.75rem; font-weight:700; padding:2px 8px; border-radius:999px; background:#333; margin-left:6px; vertical-align:middle; }
+  .origen.web { background:#1d3157; color:#9fc0ff; } .origen.caja { background:#4a3412; color:#ffcf8a; } .origen.whatsapp { background:#163d22; color:#8be39d; }
+  .lista { font-size:1.2rem; margin:6px 0; white-space:pre-line; line-height:1.35; }
   .meta { color:#aaa; font-size:.9rem; }
-  .botones { display:flex; gap:8px; margin-top:10px; }
-  button { flex:1; padding:14px; font-size:1rem; border:none; border-radius:10px; cursor:pointer; font-weight:700; }
-  .b-listo { background:#51cf66; color:#000; } .b-entregado { background:#4dabf7; color:#000; } .b-cancelar { background:#444; color:#fff; flex:.5; }
+  .pago { display:inline-block; margin-top:6px; font-size:.85rem; font-weight:700; padding:3px 10px; border-radius:999px; background:#333; }
+  .pago.por_revisar { background:#4d8dff; color:#fff; animation:par 1.2s infinite; } .pago.ok { background:#1f5130; color:#8be39d; } .pago.rechazado { background:#5a1f1f; color:#ffb0b0; }
+  .foto img { max-width:100%; max-height:420px; border-radius:10px; margin-top:8px; display:block; }
+  .botones { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; grid-column:1 / -1; }
+  button.b { flex:1; min-width:110px; padding:13px; font-size:1rem; border:none; border-radius:10px; cursor:pointer; font-weight:800; }
+  .b-listo { background:#51cf66; color:#000; } .b-entregado { background:#4dabf7; color:#000; } .b-cancelar { background:#3a3a3a; color:#fff; flex:.4 !important; min-width:56px !important; }
+  .b-pago { background:#4d8dff; color:#fff; } .b-gris { background:#3a3a3a; color:#fff; }
   .vacio { text-align:center; color:#888; padding:40px; }
-  #visto { background:#ffd43b; color:#000; flex:none; padding:10px 14px; }
+  /* Caja */
+  .prods { display:grid; grid-template-columns:repeat(auto-fill,minmax(140px,1fr)); gap:8px; }
+  .prods button { padding:14px 8px; border-radius:12px; border:1px solid #3a3a3a; background:#222; color:#fff; font-size:1rem; font-weight:700; cursor:pointer; }
+  .prods button small { display:block; color:#aaa; font-weight:500; }
+  .unidad { background:#222; border-radius:12px; padding:10px 12px; margin-top:8px; }
+  .unidad .fila { display:flex; align-items:center; gap:8px; font-weight:800; }
+  .unidad .fila span { flex:1; }
+  .unidad .x { background:#3a3a3a; color:#fff; border:none; border-radius:8px; padding:6px 10px; cursor:pointer; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+  .chips button { padding:7px 10px; border-radius:999px; border:1px solid #444; background:#1a1a1a; color:#ddd; font-size:.85rem; cursor:pointer; }
+  .chips button.sel { border-color:#ff8a3d; color:#ff8a3d; }
+  input, select { width:100%; box-sizing:border-box; margin-top:8px; padding:10px; border-radius:10px; border:1px solid #3a3a3a; background:#111; color:#fff; font-size:1rem; }
+  .pie-caja { position:sticky; bottom:0; background:#0b0b0b; padding:12px; margin:16px -12px -12px; border-top:1px solid #2a2a2a; }
+  .pie-caja label { display:flex; align-items:center; gap:8px; margin-bottom:10px; font-weight:700; }
+  .pie-caja label input { width:auto; margin:0; transform:scale(1.4); }
+  .enviar { width:100%; padding:16px; border:none; border-radius:12px; background:#ff6a00; color:#fff; font-size:1.1rem; font-weight:900; cursor:pointer; }
+  .enviar:disabled { background:#3a3a3a; color:#888; }
+  #toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#51cf66; color:#000; padding:12px 18px; border-radius:12px; font-weight:800; display:none; z-index:9; max-width:90%; }
+  .oculto { display:none !important; }
 </style>
 </head>
 <body>
-<header><div id="luz" title="Así está la luz del local"></div><h1>Separados de la página</h1><button id="visto">💡 Ya lo vi</button></header>
-<main id="lista"><div class="vacio">Cargando…</div></main>
+<header>
+  <div class="luces" title="Así están las luces del local">
+    <span class="rojo" id="lRojo" title="Rojo: hay que cocinar YA"></span>
+    <span class="amarillo" id="lAmarillo" title="Amarillo: en preparación"></span>
+    <span class="azul" id="lAzul" title="Azul: pago por revisar"></span>
+    <span class="verde" id="lVerde" title="Verde: listo, esperando que lo recojan"></span>
+  </div>
+  <h1>Cocina</h1>
+  <button id="visto">💡 Ya lo vi</button>
+</header>
+<nav><button id="tCola" class="sel">🍳 Cola</button><button id="tCaja">➕ Pedido de caja</button></nav>
+
+<main id="vCola"><div class="vacio">Cargando…</div></main>
+
+<main id="vCaja" class="oculto">
+  <div class="prods" id="prods"></div>
+  <div id="unidades"></div>
+  <input id="cNombre" placeholder="Nombre del cliente (opcional)" maxlength="30">
+  <input id="cNotas" placeholder="Nota para cocina (opcional)" maxlength="120">
+  <div class="pie-caja">
+    <label><input type="checkbox" id="cPagado"> Ya pagó</label>
+    <button class="enviar" id="cEnviar" disabled>Enviar a cocina</button>
+  </div>
+</main>
+<div id="toast"></div>
+
 <script>
-// Abre esta página como /cocina.html?clave=TU_CLAVE (la misma COCINA_CLAVE o ESP32_CLAVE de Railway)
+// Abre esta página como /cocina.html?clave=TU_CLAVE (la COCINA_CLAVE o ESP32_CLAVE de Railway). Queda guardada en el celular.
 const clave = new URLSearchParams(location.search).get("clave") || localStorage.getItem("claveCocina") || "";
 if (clave) localStorage.setItem("claveCocina", clave);
-const pesos = (n) => "$" + Math.round(n).toLocaleString("es-CO");
 const q = "?clave=" + encodeURIComponent(clave);
+const $ = (id) => document.getElementById(id);
+const pesos = (n) => "$" + Math.round(n).toLocaleString("es-CO");
+const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
 
-async function cargar() {
-  const r = await fetch("/api/cocina" + q);
-  const cont = document.getElementById("lista");
-  if (!r.ok) { cont.innerHTML = '<div class="vacio">Clave incorrecta. Abre /cocina.html?clave=TU_CLAVE</div>'; return; }
-  const d = await r.json();
-  document.getElementById("luz").className = d.luz.modo;
+function toast(txt, color = "#51cf66") {
+  const t = $("toast"); t.textContent = txt; t.style.background = color; t.style.display = "block";
+  clearTimeout(toast.t); toast.t = setTimeout(() => (t.style.display = "none"), 3500);
+}
+// Pitido en la tablet/celular de cocina cuando entra algo nuevo
+function pitar(veces = 2, frec = 880) {
+  try {
+    const a = new AudioContext();
+    for (let i = 0; i < veces; i++) { const o = a.createOscillator(); o.connect(a.destination); o.frequency.value = frec; o.start(a.currentTime + i * 0.3); o.stop(a.currentTime + i * 0.3 + 0.18); }
+  } catch (_) {}
+}
+
+// ---------- Pestañas ----------
+function pestana(cual) {
+  $("tCola").classList.toggle("sel", cual === "cola"); $("tCaja").classList.toggle("sel", cual === "caja");
+  $("vCola").classList.toggle("oculto", cual !== "cola"); $("vCaja").classList.toggle("oculto", cual !== "caja");
+  if (cual === "caja" && !menu) cargarMenu();
+}
+$("tCola").onclick = () => pestana("cola");
+$("tCaja").onclick = () => pestana("caja");
+
+// ---------- Cola ----------
+const fotosAbiertas = new Set();
+let vistos = null; // códigos que ya estaban, para pitar con los nuevos
+let pagosAntes = 0;
+
+async function accion(codigo, acc, pregunta) {
+  if (pregunta && !confirm(pregunta)) return;
+  const r = await fetch(`/api/cocina/${codigo}/${acc}${q}`, { method: "POST" });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) toast(d.error || "No se pudo", "#ff6b6b");
+  else if (d.confirmar) { if (confirm(d.mensaje + "\n\n¿Sale igual?")) return accion(codigo, "salioigual"); }
+  else if (d.mensaje) toast(d.mensaje.split("\n")[0]);
+  cargarCola();
+}
+
+function tarjeta(s, turno) {
+  const t = el("div", "tarjeta " + (s.estado === "listo" ? "listo" : s.tocaCocinar ? (s.estado === "preparando" ? "prep" : "toca") : ""));
+  const izq = el("div", "turno", turno ? String(turno) : "✓");
+  izq.appendChild(el("small", null, turno ? "turno" : "listo"));
+  const der = el("div");
+  const cab = el("div", "cab");
+  const nom = el("span", null, `#${s.codigo} ${s.nombre}`);
+  nom.appendChild(el("span", "origen " + s.origen, { web: "🌐 Página", caja: "🧾 Caja", whatsapp: s.entrega === "domicilio" ? "🛵 Domicilio" : "💬 WhatsApp" }[s.origen] || s.origen));
+  cab.append(nom, el("span", null, pesos(s.total)));
+  der.append(cab, el("div", "lista", s.lista + (s.notas ? `\n📝 ${s.notas}` : "")));
+  const meta = s.origen === "whatsapp" ? `🕒 Pedido a las ${s.cocinarA}${s.direccion ? " · 📍 " + s.direccion : ""}`
+    : s.estado === "listo" ? `✅ Listo · ${s.origen === "caja" ? "en el local" : "llega " + s.horaLlegada}`
+    : s.origen === "caja" ? "🧾 Está en el local esperando"
+    : s.tocaCocinar ? `🔥 ¡Cocinar ya! · llega ${s.horaLlegada}` : `⏳ Cocinar a las ${s.cocinarA} · llega ${s.horaLlegada}`;
+  der.appendChild(el("div", "meta", meta));
+  const textoPago = { al_recoger: "💵 Paga al recoger", por_revisar: "💳 Pago por revisar", ok: "✅ Pagado", rechazado: "❌ Pago no llegó · cobra al recoger", pendiente: "💜 Nequi sin pantallazo" }[s.pago] || "";
+  if (textoPago) der.appendChild(el("span", "pago " + s.pago, textoPago));
+  if (s.comprobante && fotosAbiertas.has(s.codigo)) {
+    const f = el("div", "foto"); const img = new Image(); img.src = `/api/cocina/comprobante/${s.codigo}${q}&v=${Date.now() >> 14}`; img.alt = "Pantallazo del pago"; f.appendChild(img); der.appendChild(f);
+  }
+  t.append(izq, der);
+
+  const bs = el("div", "botones");
+  const boton = (txt, cls, fn) => { const b = el("button", "b " + cls, txt); b.onclick = fn; bs.appendChild(b); };
+  if (s.pago === "por_revisar") {
+    if (s.comprobante) boton(fotosAbiertas.has(s.codigo) ? "🙈 Ocultar" : "👀 Ver pantallazo", "b-gris", () => { fotosAbiertas.has(s.codigo) ? fotosAbiertas.delete(s.codigo) : fotosAbiertas.add(s.codigo); cargarCola(); });
+    boton("✅ Pago OK", "b-pago", () => accion(s.codigo, "pagook"));
+    boton("❌ No llegó", "b-gris", () => accion(s.codigo, "pagomal", `¿Seguro que el pago del #${s.codigo} NO llegó? Se le dirá que pague al recoger.`));
+  }
+  if (s.origen === "whatsapp") {
+    boton(s.entrega === "domicilio" ? "🛵 Salió" : "✅ Listo", "b-listo", () => accion(s.codigo, "salio"));
+    boton("❌", "b-cancelar", () => accion(s.codigo, "cancelar", `¿Cancelar el #${s.codigo}? Se le avisa al cliente por WhatsApp.`));
+  } else {
+    if (s.estado === "listo") boton("🤝 Lo recogió", "b-entregado", () => accion(s.codigo, "entregado"));
+    else boton("✅ Listo", "b-listo", () => accion(s.codigo, "listo"));
+    if (s.origen === "caja" && s.pago === "al_recoger") boton("💵 Ya pagó", "b-gris", () => accion(s.codigo, "cobrado"));
+    boton("❌", "b-cancelar", () => accion(s.codigo, "cancelar", `¿Cancelar el #${s.codigo}?`));
+  }
+  t.appendChild(bs);
+  return t;
+}
+
+async function cargarCola() {
+  let d;
+  try {
+    const r = await fetch("/api/cocina" + q);
+    if (!r.ok) { $("vCola").innerHTML = '<div class="vacio">Clave incorrecta. Abre /cocina.html?clave=TU_CLAVE</div>'; return; }
+    d = await r.json();
+  } catch (_) { return; }
+  const l = d.luz;
+  $("lRojo").classList.toggle("on", l.modo === "PARPADEO");
+  $("lAmarillo").classList.toggle("on", l.modo === "FIJO" || l.enPreparacion > 0);
+  $("lAzul").classList.toggle("on", l.pagos > 0);
+  $("lVerde").classList.toggle("on", l.listos > 0);
+  const pendientes = d.cola.filter((s) => s.estado !== "listo");
+  $("tCola").textContent = `🍳 Cola (${pendientes.length})`;
+
+  const codigos = new Set(d.cola.map((s) => s.codigo));
+  if (vistos && [...codigos].some((c) => !vistos.has(c))) pitar(2);
+  if (l.pagos > pagosAntes) pitar(3, 660);
+  vistos = codigos; pagosAntes = l.pagos;
+
+  const cont = $("vCola");
   cont.innerHTML = "";
-  if (!d.separados.length) { cont.innerHTML = '<div class="vacio">Nada separado por ahora 🙌</div>'; return; }
-  d.separados.sort((a, b) => a.llegada - b.llegada);
-  for (const s of d.separados) {
-    const t = document.createElement("div");
-    t.className = "tarjeta" + (s.estado === "listo" ? " listo" : s.tocaCocinar ? " toca" : "");
-    t.innerHTML = `<div class="cab"><span></span><span></span></div><div class="lista"></div><div class="meta"></div><div class="botones"></div>`;
-    t.querySelector(".cab span").textContent = `#${s.codigo} ${s.nombre}`;
-    t.querySelectorAll(".cab span")[1].textContent = pesos(s.total);
-    t.querySelector(".lista").textContent = s.lista + (s.notas ? `\n📝 ${s.notas}` : "");
-    t.querySelector(".meta").textContent = s.estado === "listo" ? `✅ Listo · llega ${s.horaLlegada}`
-      : s.tocaCocinar ? `🔥 ¡Cocinar ya! · llega ${s.horaLlegada}` : `⏳ Cocinar a las ${s.cocinarA} · llega ${s.horaLlegada}`;
-    const bs = t.querySelector(".botones");
-    const boton = (txt, clase, accion) => {
-      const b = document.createElement("button");
-      b.textContent = txt; b.className = clase;
-      b.onclick = async () => {
-        if (accion === "cancelar" && !confirm(`¿Cancelar el #${s.codigo}?`)) return;
-        await fetch(`/api/cocina/${s.codigo}/${accion}${q}`, { method: "POST" });
-        cargar();
-      };
-      bs.appendChild(b);
-    };
-    if (s.estado === "listo") boton("🤝 Lo recogió", "b-entregado", "entregado");
-    else boton("✅ Listo", "b-listo", "listo");
-    boton("❌", "b-cancelar", "cancelar");
-    cont.appendChild(t);
+  if (l.pagos) cont.appendChild(el("div", "aviso-pagos", `💳 ${l.pagos} pago(s) por revisar: mira tu ${d.nombrePago || "Bre-B"} y confírmalo abajo.`));
+  if (!d.cola.length) { cont.appendChild(el("div", "vacio", "Nada en la cola 🙌")); return; }
+  // Turnos: en el orden en que hay que cocinarlos
+  const ahora = pendientes.filter((s) => s.tocaCocinar);
+  const despues = pendientes.filter((s) => !s.tocaCocinar);
+  const listos = d.cola.filter((s) => s.estado === "listo");
+  let turno = 0;
+  if (ahora.length) { cont.appendChild(el("div", "titulo-seccion", "🔥 Cocinar ahora, en este orden")); ahora.forEach((s) => cont.appendChild(tarjeta(s, ++turno))); }
+  if (despues.length) { cont.appendChild(el("div", "titulo-seccion", "⏳ Más tarde (la luz avisa)")); despues.forEach((s) => cont.appendChild(tarjeta(s, ++turno))); }
+  if (listos.length) { cont.appendChild(el("div", "titulo-seccion", "✅ Listos, esperando que los recojan")); listos.forEach((s) => cont.appendChild(tarjeta(s, 0))); }
+}
+$("visto").onclick = async () => { await fetch("/esp32/visto" + q, { method: "POST" }); cargarCola(); };
+
+// ---------- Pedido de caja ----------
+let menu = null;
+let porId = {};
+let unidades = []; // [{id, opcion, adiciones:Set, nota}]
+
+async function cargarMenu() {
+  const r = await fetch("/api/cocina/menu" + q);
+  if (!r.ok) return;
+  menu = await r.json();
+  porId = Object.fromEntries(menu.productos.map((p) => [p.id, p]));
+  const cont = $("prods");
+  cont.innerHTML = "";
+  for (const p of menu.productos.filter((p) => !p.esAdicion)) {
+    const b = el("button", null, p.nombre);
+    b.appendChild(el("small", null, p.agotado ? "agotado" : pesos(p.precio)));
+    b.disabled = !!p.agotado;
+    b.onclick = () => { unidades.push({ id: p.id, opcion: (p.opciones || [])[0] || "", adiciones: new Set(), nota: "" }); pintarUnidades(); };
+    cont.appendChild(b);
   }
 }
-document.getElementById("visto").onclick = async () => { await fetch("/esp32/visto" + q, { method: "POST" }); cargar(); };
-cargar();
-setInterval(cargar, 5000);
+
+function totalCaja() {
+  return unidades.reduce((t, u) => t + porId[u.id].precio + [...u.adiciones].reduce((a, id) => a + porId[id].precio, 0), 0);
+}
+
+function pintarUnidades() {
+  const cont = $("unidades");
+  cont.innerHTML = "";
+  unidades.forEach((u, i) => {
+    const p = porId[u.id];
+    const d = el("div", "unidad");
+    const fila = el("div", "fila");
+    fila.appendChild(el("span", null, `${i + 1}. ${p.nombre}`));
+    const x = el("button", "x", "✕"); x.onclick = () => { unidades.splice(i, 1); pintarUnidades(); };
+    fila.appendChild(x);
+    d.appendChild(fila);
+    if ((p.opciones || []).length) {
+      const sel = el("select");
+      for (const o of p.opciones) { const op = el("option", null, o); op.value = o; op.selected = o === u.opcion; sel.appendChild(op); }
+      sel.onchange = () => (u.opcion = sel.value);
+      d.appendChild(sel);
+    }
+    if ((p.adiciones || []).length) {
+      const ch = el("div", "chips");
+      for (const id of p.adiciones) {
+        const b = el("button", u.adiciones.has(id) ? "sel" : "", `+ ${porId[id]?.etiqueta || porId[id]?.nombre} ${pesos(porId[id]?.precio || 0)}`);
+        b.onclick = () => { u.adiciones.has(id) ? u.adiciones.delete(id) : u.adiciones.add(id); pintarUnidades(); };
+        ch.appendChild(b);
+      }
+      d.appendChild(ch);
+    }
+    if (p.llevaSalsas) {
+      const n = el("input"); n.placeholder = "Salsas / algo especial (ej: sin piña)"; n.value = u.nota; n.maxLength = 60;
+      n.oninput = () => (u.nota = n.value);
+      d.appendChild(n);
+    }
+    cont.appendChild(d);
+  });
+  const n = unidades.length;
+  $("cEnviar").disabled = !n;
+  $("cEnviar").textContent = n ? `Enviar a cocina · ${n} und · ${pesos(totalCaja())}` : "Enviar a cocina";
+}
+
+$("cEnviar").onclick = async () => {
+  $("cEnviar").disabled = true;
+  const items = unidades.map((u) => ({ id: u.id, cantidad: 1, opcion: u.opcion, adiciones: [...u.adiciones].map((id) => ({ id, cantidad: 1 })), nota: u.nota.trim() }));
+  const r = await fetch("/api/cocina/caja" + q, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ items, nombre: $("cNombre").value.trim(), notas: $("cNotas").value.trim(), pago: $("cPagado").checked ? "ok" : "al_recoger" }),
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) { toast(d.error || "No se pudo enviar", "#ff6b6b"); $("cEnviar").disabled = false; return; }
+  toast(`🧾 Pedido #${d.codigo} enviado a cocina`);
+  unidades = []; $("cNombre").value = ""; $("cNotas").value = ""; $("cPagado").checked = false;
+  pintarUnidades();
+  pestana("cola");
+  cargarCola();
+};
+
+cargarCola();
+setInterval(cargarCola, 4000);
 </script>
 </body>
 </html>

@@ -241,6 +241,10 @@ export const NEGOCIO = {
 
   nequi: "", // ⚠️ PENDIENTE: el número real de Nequi (3026801968 es del administrador, NO es Nequi). número de Nequi del negocio, ej: "3001234567". Vacío = solo efectivo. Con número, el bot ofrece botones Nequi / Efectivo
   nequiTitular: "", // a nombre de quién está el Nequi, ej: "Sergio E." (el cliente lo ve al transferir y confía más)
+  // PAGO ANTICIPADO en la página: enlace de cobro de Bre-B (o del banco). El cliente paga, sube el pantallazo,
+  // se prende la luz AZUL y quien atiende lo confirma en la pantalla de cocina. Vacío = no se ofrece.
+  enlacePago: "", // ⚠️ PENDIENTE: pega aquí tu enlace de pago Bre-B
+  nombrePago: "Bre-B", // cómo se llama el botón: "Pagar con Bre-B"
   telefono: "3108443874", // número del local para llamar si hay una urgencia (el bot lo da a clientes que esperan)
 
   // ---------- PÁGINA WEB Y GOOGLE ----------
