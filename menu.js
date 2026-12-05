@@ -245,7 +245,8 @@ export const NEGOCIO = {
 
   // ---------- PÁGINA WEB Y GOOGLE ----------
   // Deben ser IGUALES a los del Perfil de Negocio de Google (así Google conecta la página con el pin de Maps)
-  telefonoPublico: "3108443874", // el que sale en Google Maps
+  telefonoPublico: "3108443874", // ⚠️ para LLAMAR: un número que conteste una persona (el mismo de Google Maps)
+  whatsappBot: "", // ⚠️ número del bot de WhatsApp, ej: "3001234567". Vacío = la página no muestra el botón "Pedir por WhatsApp"
   horarioTexto: "", // ⚠️ ej: "Todos los días de 4 p. m. a 11 p. m." (igual que en Google)
   enlaceGoogleMaps: "https://maps.app.goo.gl/fUrcj5piXEejk2mH7", // botón "Cómo llegar / Déjanos tu reseña"
   ciudad: "Popayán",

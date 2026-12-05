@@ -2937,7 +2937,7 @@ function datosMenuWeb() {
     horario: String(NEGOCIO.horarioTexto || "").trim() || (ABRE != null && CIERRA != null ? `Todos los días de ${fmtHora(ABRE)} a ${fmtHora(CIERRA)}` : ""),
     enlaceMaps: String(NEGOCIO.enlaceGoogleMaps || "").trim(),
     nequi: NEQUI,
-    whatsapp: soloDigitos(env.NUMERO_BOT || ""),
+    whatsapp: soloDigitos(NEGOCIO.whatsappBot || env.NUMERO_BOT || ""),
     opcionesLlegada: OPCIONES_LLEGADA,
     salsas: SALSAS.incluidas || [],
     minutosPreparacion: MIN_PREPARACION,

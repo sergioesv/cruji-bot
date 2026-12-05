@@ -265,7 +265,7 @@ function pintarPie() {
   if (tel) {
     const a = document.createElement("a");
     a.href = "tel:+57" + tel;
-    a.textContent = "📞 " + tel.replace(/(\d{3})(\d{3})(\d{4})/, "$1 $2 $3");
+    a.textContent = "📞 Llamar: " + tel.replace(/(\d{3})(\d{3})(\d{4})/, "$1 $2 $3");
     $("pieTelefono").appendChild(a);
   }
   $("pieHorario").textContent = menu.horario ? "🕒 " + menu.horario : "";
@@ -273,7 +273,8 @@ function pintarPie() {
   bs.innerHTML = "";
   const boton = (txt, href) => { const a = document.createElement("a"); a.textContent = txt; a.href = href; a.target = "_blank"; a.rel = "noopener"; bs.appendChild(a); };
   if (menu.enlaceMaps) { boton("🗺️ Cómo llegar", menu.enlaceMaps); boton("⭐ Déjanos tu reseña", menu.enlaceMaps); }
-  if (tel) boton("💬 WhatsApp", "https://wa.me/57" + tel);
+  const wa = menu.whatsapp ? menu.whatsapp.replace(/^57(?=\d{10}$)/, "") : "";
+  if (wa) boton("💬 Pedir por WhatsApp", "https://wa.me/57" + wa);
 }
 
 function pintarLlegada() {
