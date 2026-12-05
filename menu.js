@@ -256,6 +256,7 @@ export const NEGOCIO = {
   // Paga al recoger. La luz del ESP32 se prende cuando toca empezar a cocinar: hora de llegada − minutosPreparacion.
   separar: {
     activo: true, // false = la página muestra que no se puede separar
+    ofrecerEnWhatsApp: true, // true = cuando el bot manda el menú, también manda el enlace para separar
     minutosPreparacion: 8, // ⚠️ cuánto se demora en salir una salchipapa desde que empiezan
     opcionesLlegada: [0, 10, 15, 20, 30, 45, 60], // botones "¿en cuánto llegas?" (0 = "ya voy en camino")
     maximoPorPersona: 2, // pedidos separados sin recoger por celular

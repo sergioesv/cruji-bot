@@ -855,6 +855,11 @@ async function enviarCatalogo(c, intro) {
   });
 }
 
+// En el menú de WhatsApp: enlace a la página para separar (menu.js → separar.ofrecerEnWhatsApp)
+function lineaSeparar() {
+  if (!SEPARAR_ACTIVO || NEGOCIO.separar?.ofrecerEnWhatsApp === false || !urlPublica || !LOCAL) return "";
+  return `\n\n🏃 ¿Vienes al local? Sepáralo aquí y lo encuentras calientico, sin hacer fila: ${urlPublica}/`;
+}
 async function enviarMenu(c, intro = "¡Claro! Este es nuestro menú 😋") {
   // 1) Con catálogo de Meta: carrito nativo (varias cosas a la vez, con fotos)
   const cat = await enviarCatalogo(c, intro);
@@ -866,7 +871,7 @@ async function enviarMenu(c, intro = "¡Claro! Este es nuestro menú 😋") {
   // 2) Texto en renglones: saludo, un producto por línea, bebidas en negrita y la pregunta (sin lista desplegable)
   if (!BOTONES_FLUJO) {
     const cierre = CORTO ? "¿Qué se te antoja? 😊" : `¿Qué se te antoja? Escríbeme tu pedido, ej: *${EJEMPLO_PEDIDO || "2 salchipapas y 1 gaseosa"}* 😊`;
-    const cuerpo = `${intro}${/tenemos/i.test(intro) ? "" : " Hoy tenemos:"}\n${menuRenglones()}\n\n${cierre}`;
+    const cuerpo = `${intro}${/tenemos/i.test(intro) ? "" : " Hoy tenemos:"}\n${menuRenglones()}${lineaSeparar()}\n\n${cierre}`;
     recordar(c, "assistant", cuerpo);
     const r = await enviarTexto(c.num, cuerpo);
     if (r.ok) c.menuEnviado = ahora();
@@ -875,8 +880,8 @@ async function enviarMenu(c, intro = "¡Claro! Este es nuestro menú 😋") {
   // 3) Foto del menú (opcional) + carta en texto con lista para elegir
   if (IMAGEN_MENU) await enviar(c.num, { type: "image", image: { link: IMAGEN_MENU, caption: cortar(intro, 1000) } });
   const cuerpo = CORTO
-    ? `${IMAGEN_MENU ? "" : intro + "\n\n"}${menuTexto()}\n\n¿Cuál te provoca?`
-    : `${IMAGEN_MENU ? "" : intro + "\n\n"}${menuTexto()}\n\n${CONSEJO_TODO_JUNTO}\n\n¿Qué se te antoja? Escríbeme o elige aquí`;
+    ? `${IMAGEN_MENU ? "" : intro + "\n\n"}${menuTexto()}${lineaSeparar()}\n\n¿Cuál te provoca?`
+    : `${IMAGEN_MENU ? "" : intro + "\n\n"}${menuTexto()}${lineaSeparar()}\n\n${CONSEJO_TODO_JUNTO}\n\n¿Qué se te antoja? Escríbeme o elige aquí`;
   recordar(c, "assistant", cuerpo);
   let r = await enviarLista(c, cuerpo);
   if (!r.ok) r = await enviarTexto(c.num, cuerpo);
@@ -2345,6 +2350,7 @@ const AYUDA = () => `🤖 COMANDOS ${MARCA.toUpperCase()}
 /pedidos → pedidos y clientes pendientes
 /listo 7 → (separado de la página) ya está listo: el estudiante lo ve en la página
 /visto → apaga la luz del ESP32 (igual que el botón del ESP32)
+/enlace → te manda el enlace de la página para separar
 /borrarmemoria si → borra todas las conversaciones y pedidos guardados (empieza de cero)
 
 ⚠️ Escríbele algo al bot cada día (por ejemplo /abrir al empezar): WhatsApp solo deja que el bot te mande avisos si le escribiste en las últimas 24 horas.`;
@@ -2439,6 +2445,10 @@ async function comandoEquipo(a, texto) {
     return { c, p };
   };
 
+  if (cmd === "enlace" || cmd === "pagina") {
+    if (!urlPublica) return responderA("Todavía no sé la dirección pública del bot. Pon PUBLIC_URL en Railway (o espera al primer mensaje de un cliente).");
+    return responderA(`🔗 Página para separar (compártela en estados, grupos y el perfil):\n${urlPublica}/\n\n🧑‍🍳 Pantalla de cocina:\n${urlPublica}/cocina.html?clave=TU_CLAVE`);
+  }
   if (["listo", "salio", "entregado", "cancelar", "visto", "luz"].includes(cmd)) {
     const hecho = await comandoSeparado(cmd, arg, responderA);
     if (hecho !== false) return hecho;
