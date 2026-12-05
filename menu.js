@@ -235,7 +235,8 @@ export const NEGOCIO = {
   pedidoMinimo: 0, // mínimo para domicilio en pesos. 0 = sin mínimo
   tiempoEntrega: "30 a 40 minutos", // lo que se le promete al cliente (se cambia en vivo con /demora)
 
-  // Horario en hora de Colombia (formato 24 h: "17", "17:30", "23"). Vacíos "" = siempre abierto.
+  // Horario inicial en hora de Colombia (formato 24 h: "17", "17:30", "23"). Vacíos "" = siempre abierto.
+  // Se puede cambiar día por día en la página de ⚙️ Ajustes (/ajustes.html); lo de allá manda sobre esto.
   horaAbre: "10",
   horaCierra: "23",
   diasCerrado: ["domingo"], // días que no se abre (lunes, martes, miércoles, jueves, viernes, sábado, domingo)
@@ -252,7 +253,6 @@ export const NEGOCIO = {
   // Deben ser IGUALES a los del Perfil de Negocio de Google (así Google conecta la página con el pin de Maps)
   telefonoPublico: "3108443874", // ⚠️ para LLAMAR: un número que conteste una persona (el mismo de Google Maps)
   whatsappBot: "", // ⚠️ número del bot de WhatsApp, ej: "3001234567". Vacío = la página no muestra el botón "Pedir por WhatsApp"
-  horarioTexto: "Lunes a sábado de 10 a. m. a 11 p. m. · Domingo cerrado", // igual que en Google
   enlaceGoogleMaps: "https://maps.app.goo.gl/fUrcj5piXEejk2mH7", // botón "Cómo llegar / Déjanos tu reseña"
   enlaceResena: "", // opcional: enlace directo para escribir reseña (Perfil de Google → "Pedir reseñas"). Vacío = usa el de Maps
   googleEstrellas: 4.9, // lo que muestra Google; actualízalo de vez en cuando (0 = no mostrar)

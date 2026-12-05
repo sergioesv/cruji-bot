@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Ajustes · Papayán</title>
+<style>
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:#141414; color:#f1f1f1; }
+  header { padding:12px 14px; display:flex; align-items:center; gap:10px; background:#0b0b0b; position:sticky; top:0; z-index:5; border-bottom:1px solid #2a2a2a; }
+  header h1 { font-size:1.1rem; margin:0; flex:1; }
+  header a { color:#9fc0ff; text-decoration:none; font-weight:700; }
+  main { padding:12px 12px 110px; max-width:640px; margin:0 auto; }
+  section { background:#222; border-radius:14px; padding:14px; margin-bottom:12px; }
+  h2 { margin:0 0 4px; font-size:1.05rem; }
+  .ayuda { color:#9a9a9a; font-size:.85rem; margin:0 0 10px; line-height:1.4; }
+  label.campo { display:block; margin-top:10px; font-weight:700; font-size:.92rem; }
+  label.campo small { display:block; color:#9a9a9a; font-weight:400; }
+  input[type=text], input[type=number], input[type=url], input[type=tel], input[type=time] { width:100%; box-sizing:border-box; margin-top:6px; padding:11px; border-radius:10px; border:1px solid #3a3a3a; background:#111; color:#fff; font-size:1rem; }
+  .estado { display:flex; align-items:center; gap:10px; }
+  .estado .punto { width:14px; height:14px; border-radius:50%; background:#555; flex:none; }
+  .estado .punto.si { background:#51cf66; box-shadow:0 0 10px #51cf66; } .estado .punto.no { background:#ff4d4d; box-shadow:0 0 10px #ff4d4d; }
+  .estado b { flex:1; }
+  .dia { display:grid; grid-template-columns:88px 1fr; gap:8px; align-items:center; padding:8px 0; border-top:1px solid #2e2e2e; }
+  .dia:first-of-type { border-top:none; }
+  .dia .nombre { font-weight:800; }
+  .dia .ctrl { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+  .dia .ctrl input[type=time] { width:auto; flex:1; min-width:104px; margin:0; padding:9px; }
+  .dia .ctrl span { color:#888; }
+  .dia.cerrado .nombre { color:#ff8a8a; }
+  .chip { border:1px solid #444; background:#1a1a1a; color:#ddd; border-radius:999px; padding:8px 12px; font-weight:700; cursor:pointer; }
+  .chip.si { background:#1f3d26; border-color:#51cf66; color:#bff5c9; } .chip.no { background:#4a1f1f; border-color:#ff6b6b; color:#ffb0b0; }
+  .fila-botones { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+  .b { border:none; border-radius:10px; padding:11px 14px; font-weight:800; cursor:pointer; font-size:.95rem; }
+  .b-gris { background:#333; color:#fff; } .b-rojo { background:#ff4d4d; color:#000; } .b-verde { background:#51cf66; color:#000; }
+  .vista { margin-top:10px; padding:10px 12px; border-radius:10px; background:#111; color:#cfe0ff; font-size:.9rem; }
+  .interruptor { display:flex; align-items:center; gap:10px; margin-top:10px; font-weight:700; }
+  .interruptor input { transform:scale(1.5); }
+  .guardar { position:fixed; left:0; right:0; bottom:0; padding:12px; background:#0b0b0b; border-top:1px solid #2a2a2a; }
+  .guardar button { display:block; width:100%; max-width:640px; margin:0 auto; padding:16px; border:none; border-radius:12px; background:#ff6a00; color:#fff; font-size:1.1rem; font-weight:900; cursor:pointer; }
+  .guardar button:disabled { background:#3a3a3a; color:#888; }
+  #toast { position:fixed; left:50%; bottom:90px; transform:translateX(-50%); background:#51cf66; color:#000; padding:12px 18px; border-radius:12px; font-weight:800; display:none; z-index:9; max-width:90%; text-align:center; }
+  .vacio { text-align:center; color:#aaa; padding:40px 10px; }
+  .oculto { display:none !important; }
+</style>
+</head>
+<body>
+<header><h1>⚙️ Ajustes</h1><a href="/cocina.html">🍳 Cocina</a></header>
+<main id="app"><div class="vacio">Cargando…</div></main>
+<main id="form" class="oculto">
+  <section>
+    <div class="estado"><span class="punto" id="puntoEstado"></span><b id="textoEstado"></b><button class="b" id="bCerrar"></button></div>
+    <p class="ayuda" id="ayudaEstado" style="margin-top:8px"></p>
+  </section>
+
+  <section>
+    <h2>🕒 Horario</h2>
+    <p class="ayuda">Igual que en Google Maps. Si cierra después de medianoche, pon la hora de cierre normal (ej. 2:00 a. m.).</p>
+    <div id="dias"></div>
+    <div class="fila-botones"><button class="b b-gris" id="copiarLunes">Copiar el horario del lunes a los días abiertos</button></div>
+    <div class="vista" id="vistaHorario"></div>
+  </section>
+
+  <section>
+    <h2>🏃 Separar desde la página</h2>
+    <label class="interruptor"><input type="checkbox" id="separarActivo"> La página deja separar pedidos</label>
+    <label class="campo">Minutos de preparación<small>Cuánto se demora en salir un pedido. La luz avisa este tiempo antes de que llegue el cliente.</small><input type="number" id="minutosPreparacion" min="1" max="60"></label>
+    <label class="campo">Cupos cada 10 minutos<small>Máximo de separados de la página por cada 10 min de cocina (0 = sin límite). Súbelo si te sobra tiempo; bájalo si te ahogas.</small><input type="number" id="cuposPorFranja" min="0" max="50"></label>
+  </section>
+
+  <section>
+    <h2>💳 Pago anticipado</h2>
+    <label class="campo">Enlace de pago<small>Tu enlace de cobro de Bre-B. Vacío = la página no ofrece pagar antes.</small><input type="url" id="enlacePago" placeholder="https://…"></label>
+    <label class="campo">Nombre del botón<small>Sale como "Pagar con …"</small><input type="text" id="nombrePago" maxlength="20"></label>
+  </section>
+
+  <section>
+    <h2>💬 WhatsApp y domicilios</h2>
+    <label class="campo">Número de WhatsApp del bot<small>Para el botón "Pedir por WhatsApp" de la página. Vacío = no sale el botón.</small><input type="tel" id="whatsappBot" placeholder="300 000 0000"></label>
+    <label class="campo">Tiempo de entrega de domicilios<small>Lo que el bot le promete al cliente.</small><input type="text" id="tiempoEntrega" maxlength="40"></label>
+  </section>
+
+  <section>
+    <h2>📦 Inventario</h2>
+    <label class="campo">Avisar cuando queden<small>El equipo recibe un WhatsApp cuando a un producto o sabor le quedan estas unidades (0 = no avisar).</small><input type="number" id="avisarCuandoQuedan" min="0" max="100"></label>
+  </section>
+
+  <section>
+    <h2>⭐ Google</h2>
+    <p class="ayuda">Lo que sale en la tarjeta de reseñas de la página. Cópialo de tu perfil de Google cuando cambie.</p>
+    <label class="campo">Estrellas<input type="number" id="googleEstrellas" min="0" max="5" step="0.1"></label>
+    <label class="campo">Número de reseñas<input type="number" id="googleResenas" min="0"></label>
+  </section>
+</main>
+<div class="guardar oculto" id="barra"><button id="guardar" disabled>Guardar cambios</button></div>
+<div id="toast"></div>
+
+<script>
+// Abre /ajustes.html?clave=TU_CLAVE (la ADMIN_CLAVE de Railway). Queda guardada en este celular.
+let clave = new URLSearchParams(location.search).get("clave") || localStorage.getItem("claveAdmin") || "";
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+const DIAS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+const ORDEN = [1, 2, 3, 4, 5, 6, 0];
+const CAMPOS = ["minutosPreparacion", "cuposPorFranja", "enlacePago", "nombrePago", "whatsappBot", "tiempoEntrega", "avisarCuandoQuedan", "googleEstrellas", "googleResenas"];
+let datos = null;
+let horario = null; // copia editable
+let cambios = false;
+
+function toast(txt, color = "#51cf66") {
+  const t = $("toast"); t.textContent = txt; t.style.background = color; t.style.display = "block";
+  clearTimeout(toast.t); toast.t = setTimeout(() => (t.style.display = "none"), 3500);
+}
+function marcarCambio() { cambios = true; $("guardar").disabled = false; pintarVista(); }
+
+const fmt = (hhmm) => { const [h, m] = hhmm.split(":").map(Number); return `${h % 12 || 12}${m ? ":" + String(m).padStart(2, "0") : ""} ${h < 12 ? "a. m." : "p. m."}`; };
+function pintarVista() {
+  // Vista previa del texto que sale en la página y en el bot
+  const grupos = [];
+  for (const d of ORDEN) {
+    const h = horario[d];
+    const txt = !h ? "cerrado" : h.todoElDia ? "abierto todo el día" : `de ${fmt(h.abre)} a ${fmt(h.cierra)}`;
+    const ult = grupos.at(-1);
+    if (ult && ult.txt === txt) ult.dias.push(d); else grupos.push({ txt, dias: [d] });
+  }
+  const t = grupos.length === 1 ? `Todos los días ${grupos[0].txt}` : grupos.map((g) => {
+    const dias = g.dias.length === 1 ? DIAS[g.dias[0]] : g.dias.length === 2 ? `${DIAS[g.dias[0]]} y ${DIAS[g.dias[1]]}` : `${DIAS[g.dias[0]]} a ${DIAS[g.dias.at(-1)]}`;
+    return dias[0].toUpperCase() + dias.slice(1) + " " + g.txt;
+  }).join(" · ");
+  $("vistaHorario").textContent = "Así sale en la página y en el bot: " + t;
+}
+
+function pintarDias() {
+  const cont = $("dias"); cont.innerHTML = "";
+  for (const d of ORDEN) {
+    const h = horario[d];
+    const fila = el("div", "dia" + (h ? "" : " cerrado"));
+    fila.appendChild(el("div", "nombre", DIAS[d][0].toUpperCase() + DIAS[d].slice(1)));
+    const ctrl = el("div", "ctrl");
+    const abre = el("button", "chip " + (h ? "si" : "no"), h ? "Abre" : "Cerrado");
+    abre.onclick = () => { horario[d] = h ? null : { abre: "10:00", cierra: "23:00" }; pintarDias(); marcarCambio(); };
+    ctrl.appendChild(abre);
+    if (h && !h.todoElDia) {
+      const a = el("input"); a.type = "time"; a.value = h.abre;
+      const c = el("input"); c.type = "time"; c.value = h.cierra;
+      a.onchange = () => { h.abre = a.value; marcarCambio(); };
+      c.onchange = () => { h.cierra = c.value; marcarCambio(); };
+      ctrl.append(a, el("span", null, "a"), c);
+    } else if (h) ctrl.appendChild(el("span", null, "todo el día"));
+    fila.appendChild(ctrl);
+    cont.appendChild(fila);
+  }
+  pintarVista();
+}
+
+function pintarEstado() {
+  const abierto = datos.abiertoAhora;
+  $("puntoEstado").className = "punto " + (abierto ? "si" : "no");
+  $("textoEstado").textContent = datos.cerradoManual ? "🔒 Cerrado a mano" : abierto ? "Abierto ahora" : "Cerrado ahora (fuera del horario)";
+  $("bCerrar").textContent = datos.cerradoManual ? "🔓 Volver a abrir" : "🔒 Cerrar ya";
+  $("bCerrar").className = "b " + (datos.cerradoManual ? "b-verde" : "b-rojo");
+  $("ayudaEstado").textContent = datos.cerradoManual
+    ? "El bot y la página no reciben pedidos hasta que toques \"Volver a abrir\"."
+    : "\"Cerrar ya\" sirve para un imprevisto (se acabó todo, se fue la luz…). El bot y la página dejan de recibir pedidos hasta que vuelvas a abrir.";
+}
+
+function pintar() {
+  horario = datos.horario.map((h) => (h ? { ...h } : null));
+  for (const c of CAMPOS) {
+    let v = datos[c] ?? "";
+    if (c === "whatsappBot" && String(v).startsWith("57") && String(v).length === 12) v = String(v).slice(2);
+    $(c).value = v;
+    $(c).oninput = marcarCambio;
+  }
+  $("separarActivo").checked = !!datos.separarActivo;
+  $("separarActivo").onchange = marcarCambio;
+  pintarEstado();
+  pintarDias();
+  cambios = false; $("guardar").disabled = true;
+  $("app").classList.add("oculto"); $("form").classList.remove("oculto"); $("barra").classList.remove("oculto");
+}
+
+async function enviar(cuerpo) {
+  const r = await fetch("/api/ajustes?clave=" + encodeURIComponent(clave), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(cuerpo) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) { toast(d.error || "No se pudo guardar", "#ff6b6b"); return false; }
+  datos = d; pintar(); return true;
+}
+
+$("copiarLunes").onclick = () => {
+  const lunes = horario[1];
+  if (!lunes) return toast("El lunes está cerrado: primero ponle horario.", "#ff6b6b");
+  for (const d of ORDEN) if (horario[d] && d !== 1) horario[d] = { ...lunes };
+  pintarDias(); marcarCambio();
+};
+$("bCerrar").onclick = async () => {
+  const cerrar = !datos.cerradoManual;
+  if (cerrar && !confirm("¿Cerrar ya? El bot y la página dejan de recibir pedidos hasta que vuelvas a abrir.")) return;
+  if (await enviar({ cerradoManual: cerrar })) toast(cerrar ? "🔒 Cerrado" : "🔓 Abierto de nuevo");
+};
+$("guardar").onclick = async () => {
+  const cuerpo = { horario, separarActivo: $("separarActivo").checked };
+  for (const c of CAMPOS) cuerpo[c] = $(c).value;
+  $("guardar").disabled = true;
+  if (await enviar(cuerpo)) toast("✅ Guardado. Ya se ve en la página y en el bot.");
+  else $("guardar").disabled = false;
+};
+window.addEventListener("beforeunload", (e) => { if (cambios) { e.preventDefault(); e.returnValue = ""; } });
+
+async function cargar() {
+  if (!clave) clave = prompt("Clave de administrador:") || "";
+  const r = await fetch("/api/ajustes?clave=" + encodeURIComponent(clave));
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    if (r.status === 401) localStorage.removeItem("claveAdmin");
+    $("app").innerHTML = "";
+    $("app").appendChild(el("div", "vacio", r.status === 401 ? "Clave incorrecta. Abre /ajustes.html?clave=TU_CLAVE" : d.error || "No se pudo cargar."));
+    return;
+  }
+  localStorage.setItem("claveAdmin", clave);
+  if (location.search) history.replaceState(null, "", location.pathname); // que la clave no quede a la vista
+  datos = d; pintar();
+}
+cargar();
+</script>
+</body>
+</html>
