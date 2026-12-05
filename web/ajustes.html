@@ -50,7 +50,7 @@
 </style>
 </head>
 <body>
-<header><h1 id="titulo">⚙️ Ajustes</h1><a href="/cocina">🍳 Cocina</a><button id="salir" class="b b-gris oculto">🔒 Salir</button></header>
+<header><h1 id="titulo">⚙️ Ajustes</h1><a href="/ventas" id="irVentas">📊 Ventas</a><a href="/cocina">🍳 Cocina</a><button id="salir" class="b b-gris oculto">🔒 Salir</button></header>
 <main id="app"><div class="vacio">Cargando…</div></main>
 <main id="form" class="oculto">
   <section>
@@ -123,7 +123,8 @@
 <script>
 // Abre /ajustes.html?clave=TU_CLAVE (la ADMIN_CLAVE de Railway). Queda guardada en este celular.
 // La clave de administrador NO se guarda: se pide cada vez que entras (la de cocina sí queda guardada)
-let clave = new URLSearchParams(location.search).get("clave") || "";
+let clave = new URLSearchParams(location.search).get("clave") || sessionStorage.getItem("pasoClave") || "";
+sessionStorage.removeItem("pasoClave");
 localStorage.removeItem("claveAdmin"); // por si quedó guardada de antes
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
@@ -277,6 +278,7 @@ $("guardar").onclick = async () => {
     toast("✅ Guardado. Ya se ve en la página y en el bot.");
   } else $("guardar").disabled = false;
 };
+$("irVentas").onclick = () => { if (clave) sessionStorage.setItem("pasoClave", clave); };
 $("salir").onclick = () => { if (cambios && !confirm("Tienes cambios sin guardar. ¿Salir igual?")) return; cambios = false; pedirClave(""); };
 // Se cierra sola tras 10 minutos sin tocar nada (si no hay cambios sin guardar)
 let ultimoUso = Date.now();
