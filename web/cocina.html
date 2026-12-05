@@ -53,6 +53,10 @@
   .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
   .chips button { padding:7px 10px; border-radius:999px; border:1px solid #444; background:#1a1a1a; color:#ddd; font-size:.85rem; cursor:pointer; }
   .chips button.sel { border-color:#ff8a3d; color:#ff8a3d; }
+  .chips.salsas button { padding:9px 12px; font-size:.95rem; font-weight:700; }
+  .chips.salsas button.si { background:#1f3d26; border-color:#51cf66; color:#bff5c9; }
+  .chips.salsas button.no { background:#1a1a1a; border-color:#5a2a2a; color:#ff8a8a; text-decoration:line-through; }
+  .chips.salsas button.rapida { background:#2a2a2a; border-style:dashed; color:#ddd; }
   input, select { width:100%; box-sizing:border-box; margin-top:8px; padding:10px; border-radius:10px; border:1px solid #3a3a3a; background:#111; color:#fff; font-size:1rem; }
   .pie-caja { position:sticky; bottom:0; background:#0b0b0b; padding:12px; margin:16px -12px -12px; border-top:1px solid #2a2a2a; }
   .pie-caja label { display:flex; align-items:center; gap:8px; margin-bottom:10px; font-weight:700; }
@@ -228,7 +232,11 @@ async function cargarMenu() {
     const b = el("button", null, p.nombre);
     b.appendChild(el("small", null, p.agotado ? "agotado" : pesos(p.precio)));
     b.disabled = !!p.agotado;
-    b.onclick = () => { unidades.push({ id: p.id, opcion: (p.opciones || [])[0] || "", adiciones: new Set(), nota: "" }); pintarUnidades(); };
+    b.onclick = () => {
+      unidades.push({ id: p.id, opcion: (p.opciones || [])[0] || "", adiciones: new Set(), salsas: new Set(menu.salsas), nota: "" });
+      pintarUnidades();
+      $("unidades").lastElementChild?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    };
     cont.appendChild(b);
   }
 }
@@ -245,8 +253,10 @@ function pintarUnidades() {
     const d = el("div", "unidad");
     const fila = el("div", "fila");
     fila.appendChild(el("span", null, `${i + 1}. ${p.nombre}`));
+    const dup = el("button", "x", "＋1 igual");
+    dup.onclick = () => { unidades.splice(i + 1, 0, { ...u, adiciones: new Set(u.adiciones), salsas: new Set(u.salsas) }); pintarUnidades(); };
     const x = el("button", "x", "✕"); x.onclick = () => { unidades.splice(i, 1); pintarUnidades(); };
-    fila.appendChild(x);
+    fila.append(dup, x);
     d.appendChild(fila);
     if ((p.opciones || []).length) {
       const sel = el("select");
@@ -263,8 +273,22 @@ function pintarUnidades() {
       }
       d.appendChild(ch);
     }
+    if (p.llevaSalsas && (menu.salsas || []).length) {
+      // Salsas: vienen TODAS marcadas (lo normal); se toca la que NO quiere
+      const ch = el("div", "chips salsas");
+      const todas = u.salsas.size === menu.salsas.length;
+      const rapida = el("button", "rapida", todas ? "🚫 Sin salsas" : "✅ Todas");
+      rapida.onclick = () => { u.salsas = todas ? new Set() : new Set(menu.salsas); pintarUnidades(); };
+      ch.appendChild(rapida);
+      for (const x of menu.salsas) {
+        const b = el("button", u.salsas.has(x) ? "si" : "no", x);
+        b.onclick = () => { u.salsas.has(x) ? u.salsas.delete(x) : u.salsas.add(x); pintarUnidades(); };
+        ch.appendChild(b);
+      }
+      d.appendChild(ch);
+    }
     if (p.llevaSalsas) {
-      const n = el("input"); n.placeholder = "Salsas / algo especial (ej: sin piña)"; n.value = u.nota; n.maxLength = 60;
+      const n = el("input"); n.placeholder = "Algo más (opcional, ej: bien tostada)"; n.value = u.nota; n.maxLength = 60;
       n.oninput = () => (u.nota = n.value);
       d.appendChild(n);
     }
@@ -277,7 +301,7 @@ function pintarUnidades() {
 
 $("cEnviar").onclick = async () => {
   $("cEnviar").disabled = true;
-  const items = unidades.map((u) => ({ id: u.id, cantidad: 1, opcion: u.opcion, adiciones: [...u.adiciones].map((id) => ({ id, cantidad: 1 })), nota: u.nota.trim() }));
+  const items = unidades.map((u) => ({ id: u.id, cantidad: 1, opcion: u.opcion, adiciones: [...u.adiciones].map((id) => ({ id, cantidad: 1 })), salsas: u.salsas ? [...u.salsas] : undefined, nota: u.nota.trim() }));
   const r = await fetch("/api/cocina/caja" + q, {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ items, nombre: $("cNombre").value.trim(), notas: $("cNotas").value.trim(), pago: $("cPagado").checked ? "ok" : "al_recoger" }),
