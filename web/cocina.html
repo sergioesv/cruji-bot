@@ -42,10 +42,27 @@
   .b-listo { background:#51cf66; color:#000; } .b-entregado { background:#4dabf7; color:#000; } .b-cancelar { background:#3a3a3a; color:#fff; flex:.4 !important; min-width:56px !important; }
   .b-pago { background:#4d8dff; color:#fff; } .b-gris { background:#3a3a3a; color:#fff; }
   .vacio { text-align:center; color:#888; padding:40px; }
+  /* Resumen del cocinero: todo lo que hay que hacer, sumado */
+  .resumen { background:#2a1a0e; border:1px solid #ff8a3d; border-radius:14px; padding:12px 14px; margin-bottom:12px; }
+  .resumen h3 { margin:0 0 8px; font-size:.95rem; color:#ffb57a; text-transform:uppercase; letter-spacing:.05em; }
+  .resumen .grupo { display:flex; flex-wrap:wrap; gap:6px 8px; margin-bottom:8px; }
+  .resumen .pz { background:#3a2412; border-radius:10px; padding:6px 10px; font-size:1.15rem; font-weight:800; }
+  .resumen .pz b { color:#ff8a3d; font-size:1.35rem; margin-right:4px; }
+  .resumen .pz.bebida { background:#14264d; } .resumen .pz.bebida b { color:#9fc0ff; }
+  .resumen .pz.adicion { background:#2a2a2a; font-size:.95rem; } .resumen .pz.adicion b { font-size:1.05rem; color:#ddd; }
+  .resumen .despues { color:#aaa; font-size:.9rem; margin-top:4px; }
+  .resumen .despues span { white-space:nowrap; }
   /* Caja */
   .prods { display:grid; grid-template-columns:repeat(auto-fill,minmax(140px,1fr)); gap:8px; }
   .prods button { padding:14px 8px; border-radius:12px; border:1px solid #3a3a3a; background:#222; color:#fff; font-size:1rem; font-weight:700; cursor:pointer; }
   .prods button small { display:block; color:#aaa; font-weight:500; }
+  .prods button.bebida { background:#14264d; border-color:#2c4f8f; }
+  .prods button.bebida small { color:#9fc0ff; }
+  .prods-titulo { color:#888; font-size:.8rem; text-transform:uppercase; letter-spacing:.06em; margin:12px 2px 6px; }
+  .prods-titulo:first-child { margin-top:0; }
+  .unidad .mas-btn { margin-top:8px; background:none; border:1px dashed #555; color:#bbb; border-radius:999px; padding:7px 12px; font-weight:700; cursor:pointer; }
+  .unidad .extras { margin-top:4px; }
+  .unidad.bebida { border-left:4px solid #4d8dff; }
   .unidad { background:#222; border-radius:12px; padding:10px 12px; margin-top:8px; }
   .unidad .fila { display:flex; align-items:center; gap:8px; font-weight:800; }
   .unidad .fila span { flex:1; }
@@ -191,11 +208,12 @@ function tarjeta(s, turno) {
   nom.appendChild(el("span", "origen " + s.origen, { web: "🌐 Página", caja: "🧾 Caja", whatsapp: s.entrega === "domicilio" ? "🛵 Domicilio" : "💬 WhatsApp" }[s.origen] || s.origen));
   cab.append(nom, el("span", null, pesos(s.total)));
   der.append(cab, el("div", "lista", s.lista + (s.notas ? `\n📝 ${s.notas}` : "")));
+  // La caja no lleva línea de hora: el cliente está ahí y el equipo ya lo sabe
   const meta = s.origen === "whatsapp" ? `🕒 Pedido a las ${s.cocinarA}${s.direccion ? " · 📍 " + s.direccion : ""}`
-    : s.estado === "listo" ? `✅ Listo · ${s.origen === "caja" ? "en el local" : "llega " + s.horaLlegada}`
-    : s.origen === "caja" ? "🧾 Está en el local esperando"
+    : s.origen === "caja" ? ""
+    : s.estado === "listo" ? `✅ Listo · llega ${s.horaLlegada}`
     : s.tocaCocinar ? `🔥 ¡Cocinar ya! · llega ${s.horaLlegada}` : `⏳ Cocinar a las ${s.cocinarA} · llega ${s.horaLlegada}`;
-  der.appendChild(el("div", "meta", meta));
+  if (meta) der.appendChild(el("div", "meta", meta));
   const textoPago = { al_recoger: "💵 Paga al recoger", por_revisar: "💳 Pago por revisar", ok: "✅ Pagado", rechazado: "❌ Pago no llegó · cobra al recoger", pendiente: "💜 Nequi sin pantallazo" }[s.pago] || "";
   if (textoPago) der.appendChild(el("span", "pago " + s.pago, textoPago));
   if (s.comprobante && fotosAbiertas.has(s.codigo)) {
@@ -261,12 +279,44 @@ async function cargarCola() {
   // Turnos: en el orden en que hay que cocinarlos
   const ahora = pendientes.filter((s) => s.tocaCocinar);
   const despues = pendientes.filter((s) => !s.tocaCocinar);
+  pintarResumen(cont, ahora, despues);
   const listos = d.cola.filter((s) => s.estado === "listo");
   let turno = 0;
   if (ahora.length) { cont.appendChild(el("div", "titulo-seccion", "🔥 Cocinar ahora, en este orden")); ahora.forEach((s) => cont.appendChild(tarjeta(s, ++turno))); }
   if (despues.length) { cont.appendChild(el("div", "titulo-seccion", "⏳ Más tarde (la luz avisa)")); despues.forEach((s) => cont.appendChild(tarjeta(s, ++turno))); }
   if (listos.length) { cont.appendChild(el("div", "titulo-seccion", "✅ Listos, esperando que los recojan")); listos.forEach((s) => cont.appendChild(tarjeta(s, 0))); }
 }
+// Todo lo que hay que hacer, sumado: "3 Salchipapa doble · 2 Coca-Cola…"
+function sumarPiezas(pedidos) {
+  const m = new Map();
+  for (const s of pedidos) for (const pz of s.piezas || []) {
+    const k = pz.tipo + "|" + pz.n;
+    const x = m.get(k) || { ...pz, c: 0 };
+    x.c += pz.c; m.set(k, x);
+  }
+  const orden = { comida: 0, bebida: 1, adicion: 2 };
+  return [...m.values()].sort((a, b) => orden[a.tipo] - orden[b.tipo] || b.c - a.c);
+}
+function pintarResumen(cont, ahora, despues) {
+  if (!ahora.length && !despues.length) return;
+  const caja = el("div", "resumen");
+  const piezas = sumarPiezas(ahora);
+  caja.appendChild(el("h3", null, ahora.length ? `📋 Hacer ahora · ${ahora.length} pedido${ahora.length === 1 ? "" : "s"}` : "📋 Nada urgente por ahora"));
+  for (const tipo of ["comida", "bebida", "adicion"]) {
+    const deTipo = piezas.filter((p) => p.tipo === tipo);
+    if (!deTipo.length) continue;
+    const g = el("div", "grupo");
+    for (const p of deTipo) { const d = el("span", "pz " + tipo); d.appendChild(el("b", null, String(p.c))); d.append(p.n); g.appendChild(d); }
+    caja.appendChild(g);
+  }
+  if (despues.length) {
+    const d = el("div", "despues", `⏳ Después (${despues.length}): `);
+    sumarPiezas(despues).filter((p) => p.tipo !== "adicion").forEach((p, i) => { if (i) d.append(" · "); d.appendChild(el("span", null, `${p.c} ${p.n}`)); });
+    caja.appendChild(d);
+  }
+  cont.appendChild(caja);
+}
+
 $("visto").onclick = async () => { await fetch("/esp32/visto" + q, { method: "POST" }); cargarCola(); };
 
 // ---------- Pedido de caja ----------
@@ -281,16 +331,29 @@ async function cargarMenu() {
   porId = Object.fromEntries(menu.productos.map((p) => [p.id, p]));
   const cont = $("prods");
   cont.innerHTML = "";
-  for (const p of menu.productos.filter((p) => !p.esAdicion)) {
-    const b = el("button", null, p.nombre);
-    b.appendChild(el("small", null, p.agotado ? "agotado" : pesos(p.precio)));
+  const agregar = (p, opcion) => {
+    unidades.push({ id: p.id, opcion: opcion ?? ((p.opciones || [])[0] || ""), adiciones: new Set(), salsas: new Set(menu.salsas), nota: "", abierto: false });
+    pintarUnidades();
+    $("unidades").lastElementChild?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  };
+  const boton = (p, txt, sub, cls, opcion) => {
+    const b = el("button", cls, txt);
+    b.appendChild(el("small", null, p.agotado ? "agotado" : sub));
     b.disabled = !!p.agotado;
-    b.onclick = () => {
-      unidades.push({ id: p.id, opcion: (p.opciones || [])[0] || "", adiciones: new Set(), salsas: new Set(menu.salsas), nota: "" });
-      pintarUnidades();
-      $("unidades").lastElementChild?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    };
-    cont.appendChild(b);
+    b.onclick = () => agregar(p, opcion);
+    return b;
+  };
+  const seccion = (titulo) => { const t = el("div", "prods-titulo", titulo); t.style.gridColumn = "1 / -1"; cont.appendChild(t); };
+  const comida = menu.productos.filter((p) => !p.esAdicion && !p.esBebida);
+  const bebidas = menu.productos.filter((p) => !p.esAdicion && p.esBebida);
+  if (comida.length) seccion("🍟 Comida");
+  for (const p of comida) cont.appendChild(boton(p, p.nombre, pesos(p.precio), ""));
+  if (bebidas.length) seccion("🥤 Bebidas");
+  // Cada sabor es su propio botón: un toque y queda pedida
+  for (const p of bebidas) {
+    const nombre = p.corto || p.nombre;
+    if ((p.opciones || []).length) for (const o of p.opciones) cont.appendChild(boton(p, `${nombre} ${o}`, pesos(p.precio), "bebida", o));
+    else cont.appendChild(boton(p, nombre, pesos(p.precio), "bebida"));
   }
 }
 
@@ -303,28 +366,19 @@ function pintarUnidades() {
   cont.innerHTML = "";
   unidades.forEach((u, i) => {
     const p = porId[u.id];
-    const d = el("div", "unidad");
+    const d = el("div", "unidad" + (p.esBebida ? " bebida" : ""));
     const fila = el("div", "fila");
-    fila.appendChild(el("span", null, `${i + 1}. ${p.nombre}`));
+    fila.appendChild(el("span", null, `${i + 1}. ${p.esBebida ? p.corto || p.nombre : p.nombre}${p.esBebida && u.opcion ? " " + u.opcion : ""}`));
     const dup = el("button", "x", "＋1 igual");
     dup.onclick = () => { unidades.splice(i + 1, 0, { ...u, adiciones: new Set(u.adiciones), salsas: new Set(u.salsas) }); pintarUnidades(); };
     const x = el("button", "x", "✕"); x.onclick = () => { unidades.splice(i, 1); pintarUnidades(); };
     fila.append(dup, x);
     d.appendChild(fila);
-    if ((p.opciones || []).length) {
+    if ((p.opciones || []).length && !p.esBebida) {
       const sel = el("select");
       for (const o of p.opciones) { const op = el("option", null, o); op.value = o; op.selected = o === u.opcion; sel.appendChild(op); }
       sel.onchange = () => (u.opcion = sel.value);
       d.appendChild(sel);
-    }
-    if ((p.adiciones || []).length) {
-      const ch = el("div", "chips");
-      for (const id of p.adiciones) {
-        const b = el("button", u.adiciones.has(id) ? "sel" : "", `+ ${porId[id]?.etiqueta || porId[id]?.nombre} ${pesos(porId[id]?.precio || 0)}`);
-        b.onclick = () => { u.adiciones.has(id) ? u.adiciones.delete(id) : u.adiciones.add(id); pintarUnidades(); };
-        ch.appendChild(b);
-      }
-      d.appendChild(ch);
     }
     if (p.llevaSalsas && (menu.salsas || []).length) {
       // Salsas: vienen TODAS marcadas (lo normal); se toca la que NO quiere
@@ -340,10 +394,32 @@ function pintarUnidades() {
       }
       d.appendChild(ch);
     }
-    if (p.llevaSalsas) {
-      const n = el("input"); n.placeholder = "Algo más (opcional, ej: bien tostada)"; n.value = u.nota; n.maxLength = 60;
-      n.oninput = () => (u.nota = n.value);
-      d.appendChild(n);
+    // Adiciones y nota: casi no se usan, quedan detrás de "＋" (abiertas si ya tiene algo)
+    const hayExtras = (p.adiciones || []).length || p.llevaSalsas;
+    if (hayExtras) {
+      const abierto = u.abierto || u.adiciones.size > 0 || u.nota;
+      if (!abierto) {
+        const mas = el("button", "mas-btn", "＋ Adiciones / nota");
+        mas.onclick = () => { u.abierto = true; pintarUnidades(); };
+        d.appendChild(mas);
+      } else {
+        const ex = el("div", "extras");
+        if ((p.adiciones || []).length) {
+          const ch = el("div", "chips");
+          for (const id of p.adiciones) {
+            const b = el("button", u.adiciones.has(id) ? "sel" : "", `+ ${porId[id]?.etiqueta || porId[id]?.nombre} ${pesos(porId[id]?.precio || 0)}`);
+            b.onclick = () => { u.adiciones.has(id) ? u.adiciones.delete(id) : u.adiciones.add(id); u.abierto = true; pintarUnidades(); };
+            ch.appendChild(b);
+          }
+          ex.appendChild(ch);
+        }
+        if (p.llevaSalsas) {
+          const n = el("input"); n.placeholder = "Algo más (ej: bien tostada)"; n.value = u.nota; n.maxLength = 60;
+          n.oninput = () => (u.nota = n.value);
+          ex.appendChild(n);
+        }
+        d.appendChild(ex);
+      }
     }
     cont.appendChild(d);
   });
