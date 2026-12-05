@@ -37,9 +37,10 @@ Placa sencilla (ESP32 normal, una sola luz): `esp32/luz_pedidos/luz_pedidos.ino`
 
 ## ⚙️ Ajustes (administrador)
 
-`https://www.papayanpopayan.com/ajustes.html?clave=ADMIN_CLAVE` (la clave queda guardada en el celular). Necesita la variable `ADMIN_CLAVE` en Railway, distinta de la de cocina.
+**papayanpopayan.com/admin** → pide la clave de administrador una vez por celular (`ADMIN_CLAVE` en Railway, o la que se ponga en la misma página). Tras 10 claves malas desde el mismo lugar se bloquea 15 minutos.
 
 - **Horario por día**, con días cerrados y horarios que pasan de medianoche. El bot, la página y Google lo leen de aquí.
+- **🔑 Claves** de cocina y de administrador.
 - **Cerrar ya / Volver a abrir** para imprevistos (lo mismo que `/cerrar` y `/abrir`).
 - Minutos de preparación, cupos, enlace de pago Bre-B, WhatsApp del bot, tiempo de domicilio, aviso de inventario y estrellas de Google.
 
@@ -47,7 +48,7 @@ Lo que se guarda aquí manda sobre `menu.js` y queda en el disco (Volume).
 
 ## Pantalla de cocina (cola en orden + pedidos de caja + pagos)
 
-`https://www.papayanpopayan.com/cocina.html?clave=TU_CLAVE` (la clave queda guardada en el celular).
+**papayanpopayan.com/cocina** → pide la clave de cocina una vez por celular (`COCINA_CLAVE`, se puede cambiar en /admin).
 
 - **🍳 Cola:** TODOS los pedidos en un solo lugar y numerados en el orden en que hay que cocinarlos: los de la página, los de la caja y los de WhatsApp. Así nadie depende de la memoria.
 - **➕ Pedido de caja:** quien atiende toca los productos, las adiciones y escribe "sin piña"; queda en la cola y prende el rojo. Los pedidos de caja también ocupan cupo, así la página no promete de más cuando el mostrador está lleno.

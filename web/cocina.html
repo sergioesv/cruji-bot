@@ -79,6 +79,12 @@
   .inv-estado.si { background:#1f3d26; color:#bff5c9; } .inv-estado.no { background:#4a1f1f; color:#ffb0b0; }
   .inv-nuevo { display:flex; gap:6px; margin-top:6px; }
   .inv-nuevo input { margin:0; flex:1; }
+  .login { max-width:360px; margin:40px auto; background:#222; border-radius:16px; padding:20px; text-align:center; }
+  .login-titulo { font-size:1.3rem; font-weight:900; }
+  .login p { color:#aaa; }
+  .login .ver { display:flex; gap:8px; align-items:center; justify-content:center; margin:10px 0; color:#aaa; }
+  .login .ver input { width:auto; margin:0; }
+  .login-error { color:#ff8a8a !important; font-weight:700; }
   .oculto { display:none !important; }
 </style>
 </head>
@@ -92,7 +98,7 @@
   </div>
   <h1>Cocina</h1>
   <button id="visto">💡 Ya lo vi</button>
-  <a href="/ajustes.html" title="Ajustes (clave de administrador)" style="text-decoration:none;font-size:1.4rem">⚙️</a>
+  <a href="/admin" title="Ajustes (clave de administrador)" style="text-decoration:none;font-size:1.4rem">⚙️</a>
 </header>
 <nav><button id="tCola" class="sel">🍳 Cola</button><button id="tCaja">➕ Caja</button><button id="tInv">📦 Inventario</button></nav>
 
@@ -116,9 +122,10 @@
 
 <script>
 // Abre esta página como /cocina.html?clave=TU_CLAVE (la COCINA_CLAVE o ESP32_CLAVE de Railway). Queda guardada en el celular.
+// Entra por papayanpopayan.com/cocina: la primera vez pide la clave y queda guardada en este celular
 const clave = new URLSearchParams(location.search).get("clave") || localStorage.getItem("claveCocina") || "";
-if (clave) localStorage.setItem("claveCocina", clave);
 const q = "?clave=" + encodeURIComponent(clave);
+if (location.search) history.replaceState(null, "", location.pathname); // que la clave no quede a la vista
 const $ = (id) => document.getElementById(id);
 const pesos = (n) => "$" + Math.round(n).toLocaleString("es-CO");
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
@@ -208,7 +215,9 @@ async function cargarCola() {
   let d;
   try {
     const r = await fetch("/api/cocina" + q);
-    if (!r.ok) { $("vCola").innerHTML = '<div class="vacio">Clave incorrecta. Abre /cocina.html?clave=TU_CLAVE</div>'; return; }
+    if (r.status === 401 || r.status === 503) { pedirClave(clave ? "Clave incorrecta. Intenta otra vez." : ""); return; }
+    if (!r.ok) return;
+    if (clave) localStorage.setItem("claveCocina", clave);
     d = await r.json();
   } catch (_) { return; }
   const l = d.luz;
@@ -405,8 +414,28 @@ function pintarInventario() {
   }
 }
 
-cargarCola();
-setInterval(cargarCola, 4000);
+// Cuadro para escribir la clave
+function pedirClave(error) {
+  localStorage.removeItem("claveCocina");
+  clearInterval(reloj);
+  document.querySelector("nav").classList.add("oculto");
+  for (const v of ["vCaja", "vInv"]) $(v).classList.add("oculto");
+  const cont = $("vCola"); cont.classList.remove("oculto"); cont.innerHTML = "";
+  const caja = el("form", "login");
+  caja.append(el("div", "login-titulo", "🍳 Cocina Papayán"), el("p", null, "Escribe la clave de cocina. Solo se pide una vez en este celular."));
+  const inp = el("input"); inp.type = "password"; inp.placeholder = "Clave"; inp.autocomplete = "current-password"; inp.required = true;
+  const ver = el("label", "ver"); const cb = el("input"); cb.type = "checkbox"; cb.onchange = () => (inp.type = cb.checked ? "text" : "password"); ver.append(cb, " Mostrar clave");
+  const b = el("button", "enviar", "Entrar"); b.type = "submit";
+  caja.append(inp, ver, b);
+  if (error) caja.appendChild(el("p", "login-error", error));
+  caja.onsubmit = (e) => { e.preventDefault(); localStorage.setItem("claveCocina", inp.value.trim()); location.reload(); };
+  cont.appendChild(caja);
+  inp.focus();
+}
+
+let reloj = null;
+if (!clave) pedirClave("");
+else { cargarCola(); reloj = setInterval(cargarCola, 4000); }
 </script>
 </body>
 </html>

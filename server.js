@@ -3091,7 +3091,7 @@ let NOMBRE_PAGO = String(NEGOCIO.nombrePago || "Bre-B").trim();
 const CARPETA_COMPROBANTES = () => path.join(CARPETA_DATOS, "comprobantes");
 const UNIDADES_PEDIDO_GRANDE = Number(SEP.unidadesPedidoGrande) || 4; // más que esto ocupa 2 cupos
 const CLAVE_ESP32 = String(env.ESP32_CLAVE || "").trim();
-const CLAVE_COCINA_WEB = String(env.COCINA_CLAVE || env.ESP32_CLAVE || "").trim();
+let CLAVE_COCINA_WEB = String(env.COCINA_CLAVE || env.ESP32_CLAVE || "").trim();
 
 let separados = []; // pedidos separados desde la página (se guardan en estado.json)
 const separadoPorCodigo = (n) => separados.find((s) => s.codigo === Number(n));
@@ -3480,6 +3480,21 @@ const claveValida = (dada, clave) => {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 };
 
+// Claves de cocina/admin/ESP32 con bloqueo: 10 claves malas desde la misma IP en 15 min = bloqueada 15 min.
+// Así las claves pueden ser fáciles de escribir sin que alguien las adivine probando.
+const fallosClave = new Map();
+function claveOk(req, ...claves) {
+  const t = ahora();
+  const f = (fallosClave.get(req.ip) || []).filter((x) => t - x < 15 * MIN);
+  if (f.length >= 10) return false;
+  const dada = req.query.clave || req.get("x-clave") || "";
+  if (claves.some((c) => claveValida(dada, c))) return true;
+  f.push(t);
+  fallosClave.set(req.ip, f);
+  if (fallosClave.size > 5000) fallosClave.clear();
+  return false;
+}
+
 // Límite sencillo por IP para que nadie llene la cocina de pedidos falsos
 const intentosPorIp = new Map();
 function demasiadosIntentos(ip) {
@@ -3494,7 +3509,9 @@ function demasiadosIntentos(ip) {
 // ======================= ⚙️ AJUSTES (desde la página /ajustes.html) =======================
 // Lo que se cambia en la página manda sobre menu.js y queda guardado en el disco. Necesita ADMIN_CLAVE en Railway
 // (distinta de la de cocina: quien atiende no debe poder cambiar, por ejemplo, el enlace de pago).
-const CLAVE_ADMIN = String(env.ADMIN_CLAVE || "").trim();
+let CLAVE_ADMIN = String(env.ADMIN_CLAVE || "").trim();
+const CLAVE_COCINA_ENV = CLAVE_COCINA_WEB;
+const CLAVE_ADMIN_ENV = CLAVE_ADMIN;
 let WHATSAPP_BOT = soloDigitos(NEGOCIO.whatsappBot || env.NUMERO_BOT || "");
 let GOOGLE = { estrellas: Number(NEGOCIO.googleEstrellas) || 0, resenas: Number(NEGOCIO.googleResenas) || 0 };
 let ajustes = {}; // solo lo que se cambió en la página
@@ -3523,12 +3540,17 @@ function aplicarAjustes() {
   GOOGLE = { estrellas: v.googleEstrellas, resenas: v.googleResenas };
   if (TIEMPO_BASE !== v.tiempoEntrega) tiempoEntrega = v.tiempoEntrega; // si lo cambian aquí, reemplaza el /demora
   TIEMPO_BASE = v.tiempoEntrega;
+  // Claves: las que se pongan en ⚙️ Ajustes mandan sobre las de Railway
+  CLAVE_COCINA_WEB = ajustes.claveCocina || CLAVE_COCINA_ENV;
+  CLAVE_ADMIN = ajustes.claveAdmin || CLAVE_ADMIN_ENV;
   HORARIO = Array.isArray(ajustes.horario) ? ajustes.horario.map((h) => (!h ? null : h.todoElDia ? { abre: 0, cierra: 0, todoElDia: true } : { abre: aMinutos(h.abre), cierra: aMinutos(h.cierra) })) : horarioDeMenu();
 }
 function verAjustes() {
+  const { claveAdmin, ...visibles } = ajustes; // la de admin nunca se muestra
   return {
     ...DEFECTO,
-    ...ajustes,
+    ...visibles,
+    claveCocina: CLAVE_COCINA_WEB,
     horario: horarioATexto(HORARIO),
     horarioTexto: textoHorario(),
     abiertoAhora: abierto(),
@@ -3570,6 +3592,13 @@ function cambiarAjustes(b) {
     if (w && !/^57\d{10}$/.test(w)) errores.push("El WhatsApp del bot debe tener 10 números.");
     else nuevo.whatsappBot = w;
   }
+  for (const [campo, nombre] of [["claveCocina", "de cocina"], ["claveAdmin", "de administrador"]]) {
+    if (b[campo] === undefined || b[campo] === "") continue;
+    const c = String(b[campo]).trim();
+    if (!/^[A-Za-z0-9ñÑ._-]{6,40}$/.test(c)) errores.push(`La clave ${nombre} debe tener mínimo 6 letras o números, sin espacios.`);
+    else nuevo[campo] = c;
+  }
+  if ((nuevo.claveCocina || CLAVE_COCINA_ENV) === (nuevo.claveAdmin || CLAVE_ADMIN_ENV)) errores.push("La clave de cocina y la de administrador deben ser distintas.");
   if (b.tiempoEntrega !== undefined) nuevo.tiempoEntrega = cortar(String(b.tiempoEntrega || "").trim(), 40) || DEFECTO.tiempoEntrega;
   if (b.horario !== undefined) {
     if (!Array.isArray(b.horario) || b.horario.length !== 7) errores.push("El horario debe tener los 7 días.");
@@ -3761,6 +3790,9 @@ app.get(["/", "/index.html"], (_req, res) => {
     res.status(500).send("Error cargando la página");
   }
 });
+// Enlaces fáciles: /cocina (cocina y caja) y /admin (ajustes)
+app.get(["/cocina", "/caja"], (_req, res) => res.sendFile(path.join(CARPETA_WEB, "cocina.html")));
+app.get(["/admin", "/ajustes"], (_req, res) => res.sendFile(path.join(CARPETA_WEB, "ajustes.html")));
 app.use(express.static(CARPETA_WEB, { maxAge: "5m" }));
 
 app.get("/api/menu", (_req, res) => res.json(datosMenuWeb()));
@@ -3781,32 +3813,32 @@ app.get("/api/separado/:token", (req, res) => {
 //   "PARPADEO 2"  /  "FIJO 1"  /  "APAGADO 0"
 app.get("/esp32", (req, res) => {
   if (!CLAVE_ESP32) return res.status(503).type("text").send("FALTA_CLAVE");
-  if (!claveValida(req.query.clave, CLAVE_ESP32)) return res.status(401).type("text").send("CLAVE_MALA");
+  if (!claveOk(req, CLAVE_ESP32)) return res.status(401).type("text").send("CLAVE_MALA");
   const l = estadoLuz();
   res.type("text").send(`${l.modo} ${l.sinVer + l.enPreparacion} PAGOS ${l.pagos} LISTOS ${l.listos}`);
 });
 // Botón del ESP32: "ya lo vi"
 app.post("/esp32/visto", (req, res) => {
-  if (!claveValida(req.query.clave, CLAVE_ESP32) && !claveValida(req.query.clave, CLAVE_COCINA_WEB)) return res.status(401).type("text").send("CLAVE_MALA");
+  if (!claveOk(req, CLAVE_ESP32, CLAVE_COCINA_WEB)) return res.status(401).type("text").send("CLAVE_MALA");
   apagarLuz();
   const l = estadoLuz();
   res.type("text").send(`${l.modo} ${l.sinVer + l.enPreparacion} PAGOS ${l.pagos} LISTOS ${l.listos}`);
 });
 // Para la pantalla de cocina (cocina.html): todo en JSON
 app.get("/api/cocina", (req, res) => {
-  if (!claveValida(req.query.clave, CLAVE_COCINA_WEB)) return res.status(401).json({ error: "Clave incorrecta" });
+  if (!claveOk(req, CLAVE_COCINA_WEB)) return res.status(401).json({ error: "Clave incorrecta" });
   const cola = colaCocina();
   res.json({ luz: estadoLuz(), cola, separados: cola.filter((x) => x.origen !== "whatsapp"), nombrePago: NOMBRE_PAGO });
 });
 // ⚙️ Ajustes generales (clave de administrador)
 app.get("/api/ajustes", (req, res) => {
   if (!CLAVE_ADMIN) return res.status(503).json({ error: "Falta ADMIN_CLAVE en Railway." });
-  if (!claveValida(req.query.clave, CLAVE_ADMIN)) return res.status(401).json({ error: "Clave incorrecta" });
+  if (!claveOk(req, CLAVE_ADMIN)) return res.status(401).json({ error: "Clave incorrecta" });
   res.json(verAjustes());
 });
 app.post("/api/ajustes", (req, res) => {
   if (!CLAVE_ADMIN) return res.status(503).json({ error: "Falta ADMIN_CLAVE en Railway." });
-  if (!claveValida(req.query.clave, CLAVE_ADMIN)) return res.status(401).json({ error: "Clave incorrecta" });
+  if (!claveOk(req, CLAVE_ADMIN)) return res.status(401).json({ error: "Clave incorrecta" });
   if (demasiadosIntentos(req.ip)) return res.status(429).json({ error: "Muchos cambios seguidos. Espera unos minutos." });
   const error = cambiarAjustes(req.body || {});
   if (error) return res.status(400).json({ error });
@@ -3814,35 +3846,35 @@ app.post("/api/ajustes", (req, res) => {
 });
 // Inventario: ver y cambiar lo que hay
 app.get("/api/cocina/inventario", (req, res) => {
-  if (!claveValida(req.query.clave, CLAVE_COCINA_WEB)) return res.status(401).json({ error: "Clave incorrecta" });
+  if (!claveOk(req, CLAVE_COCINA_WEB)) return res.status(401).json({ error: "Clave incorrecta" });
   res.json({ productos: datosInventario(), avisarCuandoQuedan: AVISAR_QUEDAN });
 });
 app.post("/api/cocina/inventario", (req, res) => {
-  if (!claveValida(req.query.clave, CLAVE_COCINA_WEB)) return res.status(401).json({ error: "Clave incorrecta" });
+  if (!claveOk(req, CLAVE_COCINA_WEB)) return res.status(401).json({ error: "Clave incorrecta" });
   const error = cambiarInventario(req.body);
   if (error) return res.status(400).json({ error });
   res.json({ productos: datosInventario(), avisarCuandoQuedan: AVISAR_QUEDAN });
 });
 // Lo que sirve para armar pedidos de caja
 app.get("/api/cocina/menu", (req, res) => {
-  if (!claveValida(req.query.clave, CLAVE_COCINA_WEB)) return res.status(401).json({ error: "Clave incorrecta" });
+  if (!claveOk(req, CLAVE_COCINA_WEB)) return res.status(401).json({ error: "Clave incorrecta" });
   res.json(datosMenuWeb());
 });
 app.post("/api/cocina/caja", (req, res) => {
-  if (!claveValida(req.query.clave, CLAVE_COCINA_WEB)) return res.status(401).json({ error: "Clave incorrecta" });
+  if (!claveOk(req, CLAVE_COCINA_WEB)) return res.status(401).json({ error: "Clave incorrecta" });
   const r = crearPedidoCaja(req.body);
   if (r.error) return res.status(400).json({ error: r.error });
   res.json({ ok: true, codigo: r.separado.codigo });
 });
 app.get("/api/cocina/comprobante/:codigo", (req, res) => {
-  if (!claveValida(req.query.clave, CLAVE_COCINA_WEB)) return res.status(401).end();
+  if (!claveOk(req, CLAVE_COCINA_WEB)) return res.status(401).end();
   const s = separadoPorCodigo(req.params.codigo);
   if (!s || !s.comprobantes || !fs.existsSync(archivoComprobante(s))) return res.status(404).end();
   res.set("Cache-Control", "no-store").sendFile(archivoComprobante(s));
 });
 // Acciones de la pantalla: usan los mismos comandos que el equipo escribe por WhatsApp (/listo 23, /pagook 23…)
 app.post("/api/cocina/:codigo/:accion", async (req, res) => {
-  if (!claveValida(req.query.clave, CLAVE_COCINA_WEB)) return res.status(401).json({ error: "Clave incorrecta" });
+  if (!claveOk(req, CLAVE_COCINA_WEB)) return res.status(401).json({ error: "Clave incorrecta" });
   const codigo = String(Number(req.params.codigo));
   const accion = req.params.accion;
   const s = separadoPorCodigo(codigo);
