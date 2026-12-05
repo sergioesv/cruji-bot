@@ -162,7 +162,7 @@ export const NEGOCIO = {
   nequi: "3026801968", // ⚠️ número de Nequi del negocio, ej: "3001234567". Vacío = solo efectivo. Con número, el bot ofrece botones Nequi / Efectivo
   nequiTitular: "sergio", // a nombre de quién está el Nequi, ej: "Sergio E." (el cliente lo ve al transferir y confía más)
   telefono: "3026801968", // número para llamar si hay una urgencia
-  direccionLocal: "", // si se puede recoger en el local, pon la dirección; vacío = solo domicilio
+  direccionLocal: "Carrera 3 # 3-21, Popayán", // si se puede recoger en el local, pon la dirección; vacío = solo domicilio
 
   imagenMenu: "", // enlace público a una foto del menú (opcional)
   catalogoWhatsApp: "", // ID del catálogo de Meta (opcional)
