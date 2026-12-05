@@ -18,7 +18,7 @@
   .tarjeta.toca { border-left-color:#ff6b6b; }
   .tarjeta.listo { border-left-color:#51cf66; }
   .cab { display:flex; justify-content:space-between; font-size:1.1rem; font-weight:700; }
-  .lista { font-size:1.2rem; margin:8px 0; }
+  .lista { font-size:1.2rem; margin:8px 0; white-space:pre-line; }
   .meta { color:#aaa; font-size:.9rem; }
   .botones { display:flex; gap:8px; margin-top:10px; }
   button { flex:1; padding:14px; font-size:1rem; border:none; border-radius:10px; cursor:pointer; font-weight:700; }
@@ -52,7 +52,7 @@ async function cargar() {
     t.innerHTML = `<div class="cab"><span></span><span></span></div><div class="lista"></div><div class="meta"></div><div class="botones"></div>`;
     t.querySelector(".cab span").textContent = `#${s.codigo} ${s.nombre}`;
     t.querySelectorAll(".cab span")[1].textContent = pesos(s.total);
-    t.querySelector(".lista").textContent = s.lista;
+    t.querySelector(".lista").textContent = s.lista + (s.salsas ? `\n🥫 Salsas: ${s.salsas}` : "") + (s.notas ? `\n📝 ${s.notas}` : "");
     t.querySelector(".meta").textContent = s.estado === "listo" ? `✅ Listo · llega ${s.horaLlegada}`
       : s.tocaCocinar ? `🔥 ¡Cocinar ya! · llega ${s.horaLlegada}` : `⏳ Cocinar a las ${s.cocinarA} · llega ${s.horaLlegada}`;
     const bs = t.querySelector(".botones");

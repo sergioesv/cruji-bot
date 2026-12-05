@@ -2923,6 +2923,7 @@ function datosMenuWeb() {
     nequi: NEQUI,
     whatsapp: soloDigitos(env.NUMERO_BOT || ""),
     opcionesLlegada: OPCIONES_LLEGADA,
+    salsas: SALSAS.incluidas || [],
     minutosPreparacion: MIN_PREPARACION,
     productos,
   };
@@ -2933,6 +2934,8 @@ function estadoPublico(s) {
     codigo: s.codigo,
     nombre: s.nombre,
     lista: s.lista,
+    salsas: s.salsas || "",
+    notas: s.notas || "",
     total: s.total,
     estado: s.estado,
     llegada: s.llegada,
@@ -2959,9 +2962,10 @@ function crearSeparado(body, ip) {
     if (!p || esAdicion(it.id) || !(cantidad > 0)) continue; // las adiciones solo van dentro de un producto
     if (agotados.has(it.id)) return { error: `${p.nombre} se agotó por hoy 😔 Quítalo y vuelve a intentar.` };
     const opcion = (p.opciones || []).includes(it.opcion) ? it.opcion : "";
+    // Las adiciones son POR UNIDAD: "2x Lomo papa + queso" = las dos llevan queso
     const adiciones = [];
     for (const a of Array.isArray(it.adiciones) ? it.adiciones.slice(0, 10) : []) {
-      const n = Math.min(15, Math.floor(Number(a?.cantidad)));
+      const n = Math.min(3, Math.floor(Number(a?.cantidad)));
       if (!adicionesDe(it.id).includes(a?.id) || !(n > 0)) continue;
       if (agotados.has(a.id)) return { error: `La ${PRODUCTOS[a.id].nombre.toLowerCase()} se agotó por hoy 😔` };
       const ya = adiciones.find((x) => x.id === a.id);
@@ -2979,11 +2983,17 @@ function crearSeparado(body, ip) {
     return { error: "Ya tienes pedidos separados pendientes. Recógelos primero o escríbenos por WhatsApp." };
 
   const precioDe = (id) => Number(PRODUCTOS[id].precio) || 0;
-  const subtotal = items.reduce((t, i) => t + precioDe(i.id) * i.cantidad + i.adiciones.reduce((u, a) => u + precioDe(a.id) * a.cantidad, 0), 0);
-  // "2x Lomo papa + 1 queso + 1 pollo, 1x Burrito"
+  const subtotal = items.reduce((t, i) => t + (precioDe(i.id) + i.adiciones.reduce((u, a) => u + precioDe(a.id) * a.cantidad, 0)) * i.cantidad, 0);
+  // "1x Lomo papa + queso + pollo, 1x Lomo papa, 1x Burrito"
   const lista = items
-    .map((i) => `${i.cantidad}x ${nombreItem(i)}${i.adiciones.map((a) => ` + ${a.cantidad} ${etiquetaAdicion(a.id)}`).join("")}`)
+    .map((i) => `${i.cantidad}x ${nombreItem(i)}${i.adiciones.map((a) => ` + ${a.cantidad > 1 ? a.cantidad + " " : ""}${etiquetaAdicion(a.id)}`).join("")}`)
     .join(", ");
+  // Salsas (van gratis): "todas", "sin salsas" o "sin piña, ajo"
+  const todasSalsas = SALSAS.incluidas || [];
+  const elegidas = Array.isArray(body?.salsas) ? todasSalsas.filter((x) => body.salsas.includes(x)) : todasSalsas;
+  const faltan = todasSalsas.filter((x) => !elegidas.includes(x));
+  const salsas = !todasSalsas.length ? "" : !faltan.length ? "todas" : !elegidas.length ? "SIN SALSAS" : faltan.length <= elegidas.length ? `sin ${faltan.join(", ").toLowerCase()}` : `solo ${elegidas.join(", ").toLowerCase()}`;
+  const notas = cortar(String(body?.notas || "").replace(/\s+/g, " ").trim(), 120);
   const s = {
     codigo: ++contador,
     token: crypto.randomBytes(12).toString("hex"),
@@ -2992,6 +3002,8 @@ function crearSeparado(body, ip) {
     ip,
     items,
     lista,
+    salsas,
+    notas,
     total: subtotal,
     ts: ahora(),
     llegada: ahora() + llegaEn * MIN,
@@ -3005,7 +3017,7 @@ function crearSeparado(body, ip) {
   const cuando = llegaEn === 0 ? "YA MISMO (viene en camino)" : `en ${llegaEn} min (${fmtHoraTs(s.llegada)})`;
   const cocinar = llegaEn <= MIN_PREPARACION ? "🔥 Empieza YA" : `🔥 Empieza a las ${fmtHoraTs(horaDeCocinar(s))} (la luz se prende sola)`;
   avisarEquipo(
-    `🧾 SEPARADO WEB #${s.codigo} — ${s.nombre}\n${s.lista}\nTOTAL: ${pesos(s.total)} (paga al recoger)\n🚶 Llega ${cuando}\n${cocinar}\n📱 wa.me/${tel}\n\nCuando esté listo: /listo ${s.codigo}`,
+    `🧾 SEPARADO WEB #${s.codigo} — ${s.nombre}\n${s.lista}${s.salsas ? `\n🥫 Salsas: ${s.salsas}` : ""}${s.notas ? `\n📝 ${s.notas}` : ""}\nTOTAL: ${pesos(s.total)} (paga al recoger)\n🚶 Llega ${cuando}\n${cocinar}\n📱 wa.me/${tel}\n\nCuando esté listo: /listo ${s.codigo}`,
     EQUIPO,
     botonesSeparado(s)
   ).catch((e) => console.error("Aviso de separado:", e.message));

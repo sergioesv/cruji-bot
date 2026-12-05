@@ -178,7 +178,7 @@ export const PRODUCTOS = {
 // Salsas que van GRATIS. ⚠️ Ajusta a las que de verdad das.
 // Si dejas porDefecto vacío "", el resumen no menciona salsas a menos que el cliente las pida.
 export const SALSAS = {
-  incluidas: ["Salsa rosada", "Salsa de piña", "Mayonesa", "Salsa de tomate"],
+  incluidas: ["Tomate", "Rosada", "BBQ", "Piña", "Mostaza", "Ajo"],
   porDefecto: "Todas las salsas de la casa",
   mostrarEnMenu: false, // false = el menú no habla de salsas (van incluidas igual)
   mostrarEnResumen: false, // false = el resumen solo las menciona si el cliente pidió algo especial ("sin piña")
