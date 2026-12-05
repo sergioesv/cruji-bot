@@ -138,6 +138,127 @@ const esBebida = (id) => norm(PRODUCTOS[id]?.categoria).includes("bebida");
 // Adiciones (menu.js → esAdicion): no se venden solas, van encima de los productos que las nombran en "adiciones"
 const esAdicion = (id) => PRODUCTOS[id]?.esAdicion === true;
 const adicionesDe = (id) => (PRODUCTOS[id]?.adiciones || []).filter((a) => PRODUCTOS[a] && esAdicion(a));
+
+// ======================= INVENTARIO Y SABORES (dinámico) =======================
+// Desde la pantalla de cocina (📦 Inventario) se escribe lo que HAY: sabores de cada producto y cuántas unidades.
+// Cada venta (página, caja o WhatsApp) descuenta sola; al llegar a 0 deja de ofrecerse en todas partes
+// (la página, la caja y el bot), y avisa al equipo cuando quedan pocas.
+// Lo que no se cuenta (ej. las papas) solo se marca "Hay / Se acabó".
+const INV = NEGOCIO.inventario || {};
+const AVISAR_QUEDAN = Math.max(0, Number(INV.avisarCuandoQuedan ?? 3));
+const OPCIONES_MENU = Object.fromEntries(IDS.map((id) => [id, [...(PRODUCTOS[id].opciones || [])]])); // lo de menu.js
+let sabores = {}; // id → todos los sabores que se manejan (si se editaron en la pantalla)
+let inventario = {}; // "id" o "id|sabor" → unidades que quedan (solo lo que se cuenta)
+const saboresAgotados = new Set(); // "id|sabor" marcados "se acabó" a mano
+const agotadosAuto = new Set(); // productos agotados porque se acabaron todos sus sabores o su conteo llegó a 0
+const claveInv = (id, sabor) => (sabor ? `${id}|${sabor}` : id);
+const saboresDe = (id) => sabores[id] || OPCIONES_MENU[id] || [];
+const nombreInv = (id, sabor) => `${PRODUCTOS[id]?.corto || PRODUCTOS[id]?.nombre || id}${sabor ? ` ${sabor}` : ""}`;
+const saborDisponible = (id, sabor) => {
+  const k = claveInv(id, sabor);
+  return !saboresAgotados.has(k) && !(k in inventario && inventario[k] <= 0);
+};
+// Lo que se ofrece (PRODUCTOS[id].opciones) = solo los sabores que hay. Todo el bot y la página leen de ahí.
+function recalcularOpciones() {
+  for (const id of IDS) {
+    const todos = saboresDe(id);
+    PRODUCTOS[id].opciones = todos.filter((x) => saborDisponible(id, x));
+    const sinNada = (todos.length > 0 && !PRODUCTOS[id].opciones.length) || (id in inventario && inventario[id] <= 0);
+    if (sinNada && !agotados.has(id)) {
+      agotados.add(id);
+      agotadosAuto.add(id);
+    } else if (!sinNada && agotadosAuto.has(id)) {
+      agotados.delete(id);
+      agotadosAuto.delete(id);
+    }
+  }
+}
+// signo +1 = vender (descuenta), −1 = devolver (pedido cancelado o cambiado)
+function moverInventario(items, signo) {
+  const avisos = [];
+  for (const i of items || []) {
+    const pares = [[i.id, saboresDe(i.id).includes(i.nota) ? i.nota : "", Number(i.cantidad) || 0]];
+    for (const a of i.adiciones || []) pares.push([a.id, "", (Number(a.cantidad) || 0) * (Number(i.cantidad) || 0)]);
+    for (const [id, sabor, n] of pares) {
+      const k = claveInv(id, sabor);
+      if (!(k in inventario) || !n) continue;
+      const antes = inventario[k];
+      inventario[k] = Math.max(0, antes - signo * n);
+      if (signo > 0 && antes > 0 && inventario[k] === 0) avisos.push(`🚫 Se acabó ${nombreInv(id, sabor)}: ya no se ofrece. Cuando llegue más, súmalo en 📦 Inventario.`);
+      else if (signo > 0 && antes > AVISAR_QUEDAN && inventario[k] <= AVISAR_QUEDAN) avisos.push(`⚠️ Quedan ${inventario[k]} de ${nombreInv(id, sabor)}.`);
+    }
+  }
+  recalcularOpciones();
+  if (avisos.length) avisarEquipo(avisos.join("\n")).catch(() => {});
+}
+function venderInventario(pedido) {
+  if (!pedido || pedido.inv) return;
+  moverInventario(pedido.items, 1);
+  pedido.inv = true;
+}
+function devolverInventario(pedido) {
+  if (!pedido?.inv) return;
+  moverInventario(pedido.items, -1);
+  pedido.inv = false;
+}
+function datosInventario() {
+  return IDS.map((id) => ({
+    id,
+    nombre: PRODUCTOS[id].nombre,
+    tipo: esAdicion(id) ? "adicion" : esBebida(id) ? "bebida" : "comida",
+    agotado: agotados.has(id) && !agotadosAuto.has(id), // "se acabó" puesto a mano
+    disponible: !agotados.has(id),
+    cantidad: id in inventario ? inventario[id] : null,
+    sabores: saboresDe(id).map((x) => ({ nombre: x, agotado: saboresAgotados.has(claveInv(id, x)), cantidad: claveInv(id, x) in inventario ? inventario[claveInv(id, x)] : null })),
+  }));
+}
+function cambiarInventario(b) {
+  const id = String(b?.id || "");
+  if (!PRODUCTOS[id]) return "No encontré ese producto.";
+  const sabor = String(b?.sabor || "").replace(/\s+/g, " ").trim().slice(0, 30);
+  const k = claveInv(id, sabor);
+  const n = Math.floor(Number(b?.n));
+  switch (b?.accion) {
+    case "agotar":
+      if (sabor) saboresAgotados.add(k);
+      else agotados.add(id), agotadosAuto.delete(id);
+      break;
+    case "hay":
+      if (sabor) saboresAgotados.delete(k);
+      else agotados.delete(id), agotadosAuto.delete(id);
+      if (k in inventario && inventario[k] <= 0) delete inventario[k]; // dicen que hay: deja de contarse hasta que escriban cuántas
+      break;
+    case "fijar": // "hay 12"; vacío = no contar
+      if (b?.n === null || b?.n === "" || !Number.isFinite(n)) delete inventario[k];
+      else inventario[k] = Math.max(0, Math.min(9999, n));
+      if (inventario[k] > 0) sabor ? saboresAgotados.delete(k) : (agotados.delete(id), agotadosAuto.delete(id));
+      break;
+    case "sumar":
+      if (!Number.isFinite(n)) return "Cantidad inválida.";
+      if (!n) return "";
+      inventario[k] = Math.max(0, Math.min(9999, (inventario[k] || 0) + n));
+      if (n > 0) sabor ? saboresAgotados.delete(k) : (agotados.delete(id), agotadosAuto.delete(id));
+      break;
+    case "agregarSabor": {
+      if (!sabor) return "Escribe el sabor.";
+      const lista = saboresDe(id);
+      if (lista.some((x) => norm(x) === norm(sabor))) return `${sabor} ya está.`;
+      if (lista.length >= 20) return "Máximo 20 sabores por producto.";
+      sabores[id] = [...lista, sabor];
+      break;
+    }
+    case "quitarSabor":
+      sabores[id] = saboresDe(id).filter((x) => x !== sabor);
+      delete inventario[k];
+      saboresAgotados.delete(k);
+      break;
+    default:
+      return "Acción desconocida.";
+  }
+  recalcularOpciones();
+  guardarEstado();
+  return "";
+}
 // Salsas por producto: todo lo que no sea bebida ni adición, salvo que menu.js diga llevaSalsas: false
 const llevaSalsas = (id) => Boolean(SALSAS.incluidas?.length) && !esBebida(id) && !esAdicion(id) && PRODUCTOS[id]?.llevaSalsas !== false;
 const etiquetaAdicion = (a) => String(PRODUCTOS[a].etiqueta || PRODUCTOS[a].nombre).trim();
@@ -1714,6 +1835,8 @@ async function confirmarPedido(c) {
     comprobante: anterior ? anterior.comprobante : Boolean(c.comprobantePrevio),
     pagoVerificado: anterior ? anterior.pagoVerificado && anterior.total === total : false,
   };
+  if (anterior) devolverInventario(anterior); // cambió el pedido: se devuelve lo anterior y se descuenta lo nuevo
+  venderInventario(c.pedido);
   c.comprobantePrevio = false;
   c.estado = "confirmado";
   c.ultimoResumenHash = "";
@@ -1775,6 +1898,7 @@ async function cancelarPorCliente(c, r) {
   const p = c.pedido;
   if (p.estado === "recibido" && ahora() - p.ts <= T.cambios) {
     p.estado = "cancelado";
+    devolverInventario(p);
     p.actualizado = ahora();
     await avisarEquipo(`❌ CANCELADO pedido #${p.codigo} (${p.lista}).\nEl cliente lo canceló: NO lo prepares.`);
     await memeAntes(c, "cancelado");
@@ -2580,6 +2704,7 @@ async function comandoEquipo(a, texto, responder = null) {
       const { c, p } = pedidoDe(num);
       if (!p) return responderA(`No encontré el pedido #${num}.`);
       p.estado = "cancelado";
+      devolverInventario(p);
       p.actualizado = ahora();
       const razon = motivo.join(" ").trim();
       await enviarTexto(c.num, `Lo sentimos mucho 😔 Tuvimos que cancelar tu pedido #${p.codigo}${razon ? `: ${razon}` : "."} Si quieres, te tomamos otro pedido.`);
@@ -2994,6 +3119,8 @@ function armarItems(lista, { notaLibre = false } = {}) {
     const cantidad = Math.min(15, Math.floor(Number(it?.cantidad)));
     if (!p || esAdicion(it.id) || !(cantidad > 0)) continue; // las adiciones solo van dentro de un producto
     if (agotados.has(it.id)) return { error: `${p.nombre} se agotó por hoy 😔 Quítalo y vuelve a intentar.` };
+    if (it.opcion && saboresDe(it.id).includes(it.opcion) && !saborDisponible(it.id, it.opcion))
+      return { error: `${p.nombre} ${it.opcion} se acabó 😔 Elige otro sabor.` };
     const opcion = (p.opciones || []).includes(it.opcion) ? it.opcion : "";
     // Las adiciones son POR UNIDAD: "2x Lomo papa + queso" = las dos llevan queso
     const adiciones = [];
@@ -3081,6 +3208,7 @@ function crearSeparado(body, ip) {
     actualizado: ahora(),
   };
   separados.push(s);
+  venderInventario(s);
   guardarEstado();
   const cuando = llegaEn === 0 ? "YA MISMO (viene en camino)" : `en ${llegaEn} min (${fmtHoraTs(s.llegada)})`;
   const cocinar = llegaEn <= MIN_PREPARACION ? "🔥 Empieza YA" : `🔥 Empieza a las ${fmtHoraTs(horaDeCocinar(s))} (la luz se prende sola)`;
@@ -3123,6 +3251,7 @@ function crearPedidoCaja(body) {
     actualizado: ahora(),
   };
   separados.push(s);
+  venderInventario(s);
   guardarEstado();
   return { ok: true, separado: s };
 }
@@ -3211,8 +3340,9 @@ async function comandoSeparado(cmd, arg, responderA) {
   }
   if (cmd === "cancelar") {
     s.estado = "cancelado";
+    devolverInventario(s);
     s.motivo = resto.join(" ").trim();
-    return responderA(`❌ Separado #${s.codigo} cancelado. ${s.nombre} lo ve en la página (wa.me/${s.telefono} si quieres avisarle).`);
+    return responderA(s.origen === "caja" ? `❌ #${s.codigo} ${s.nombre} cancelado.` : `❌ Separado #${s.codigo} cancelado. ${s.nombre} lo ve en la página (wa.me/${s.telefono} si quieres avisarle).`);
   }
   return false;
 }
@@ -3322,6 +3452,10 @@ function guardarEstado() {
       clientes: [...clientes.values()].map(({ memesVistos, ...c }) => c),
       porCodigo: [...porCodigo],
       agotados: [...agotados],
+      agotadosAuto: [...agotadosAuto],
+      sabores,
+      inventario,
+      saboresAgotados: [...saboresAgotados],
       vistos: [...vistos],
       memesVistosPorCliente: [...memesVistosPorCliente],
       rondaDeMensaje: [...rondaDeMensaje].slice(-3000),
@@ -3360,6 +3494,10 @@ function cargarEstado() {
   }
   for (const [cod, num] of d.porCodigo || []) porCodigo.set(Number(cod), num);
   for (const id of d.agotados || []) if (PRODUCTOS[id]) agotados.add(id);
+  for (const id of d.agotadosAuto || []) if (PRODUCTOS[id]) agotadosAuto.add(id);
+  for (const [id, lista] of Object.entries(d.sabores || {})) if (PRODUCTOS[id] && Array.isArray(lista)) sabores[id] = lista.map(String);
+  for (const [k, n] of Object.entries(d.inventario || {})) if (PRODUCTOS[k.split("|")[0]] && Number.isFinite(Number(n))) inventario[k] = Number(n);
+  for (const k of d.saboresAgotados || []) saboresAgotados.add(k);
   for (const id of d.vistos || []) vistos.add(id);
   for (const [id, ronda] of d.rondaDeMensaje || []) rondaDeMensaje.set(id, ronda);
   separados = Array.isArray(d.separados) ? d.separados : [];
@@ -3370,6 +3508,7 @@ function cargarEstado() {
 }
 
 cargarEstado();
+recalcularOpciones();
 const relojGuardado = setInterval(guardarEstado, 5 * 1000);
 relojGuardado.unref?.();
 // Railway manda SIGTERM antes de reiniciar o desplegar: se guarda lo último antes de salir
@@ -3477,6 +3616,17 @@ app.get("/api/cocina", (req, res) => {
   if (!claveValida(req.query.clave, CLAVE_COCINA_WEB)) return res.status(401).json({ error: "Clave incorrecta" });
   const cola = colaCocina();
   res.json({ luz: estadoLuz(), cola, separados: cola.filter((x) => x.origen !== "whatsapp"), nombrePago: NOMBRE_PAGO });
+});
+// Inventario: ver y cambiar lo que hay
+app.get("/api/cocina/inventario", (req, res) => {
+  if (!claveValida(req.query.clave, CLAVE_COCINA_WEB)) return res.status(401).json({ error: "Clave incorrecta" });
+  res.json({ productos: datosInventario(), avisarCuandoQuedan: AVISAR_QUEDAN });
+});
+app.post("/api/cocina/inventario", (req, res) => {
+  if (!claveValida(req.query.clave, CLAVE_COCINA_WEB)) return res.status(401).json({ error: "Clave incorrecta" });
+  const error = cambiarInventario(req.body);
+  if (error) return res.status(400).json({ error });
+  res.json({ productos: datosInventario(), avisarCuandoQuedan: AVISAR_QUEDAN });
 });
 // Lo que sirve para armar pedidos de caja
 app.get("/api/cocina/menu", (req, res) => {

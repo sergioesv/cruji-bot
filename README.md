@@ -43,6 +43,8 @@ Placa sencilla (ESP32 normal, una sola luz): `esp32/luz_pedidos/luz_pedidos.ino`
 - **➕ Pedido de caja:** quien atiende toca los productos, las adiciones y escribe "sin piña"; queda en la cola y prende el rojo. Los pedidos de caja también ocupan cupo, así la página no promete de más cuando el mostrador está lleno.
 - **💳 Pagos:** el cliente paga con el enlace de Bre-B desde la página y sube el pantallazo → luz azul → "👀 Ver pantallazo", revisas tu app y tocas "✅ Pago OK" o "❌ No llegó". El cliente lo ve en su página.
 
+- **📦 Inventario:** se escribe lo que HAY: sabores de cada gaseosa (agregar / quitar), cuántas unidades, o solo "Hay / Se acabó" para lo que no se cuenta. Cada venta (página, caja, WhatsApp) descuenta sola y un pedido cancelado devuelve. Al llegar a 0 deja de ofrecerse en todas partes y avisa al equipo cuando quedan pocas (`menu.js` → `inventario.avisarCuandoQuedan`).
+
 Para activar el pago anticipado pega tu enlace en `menu.js` → `enlacePago` (o la variable `ENLACE_PAGO` en Railway).
 
 ## Comandos nuevos por WhatsApp (celular de cocina)
