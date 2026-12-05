@@ -16,7 +16,7 @@
   .ayuda { color:#9a9a9a; font-size:.85rem; margin:0 0 10px; line-height:1.4; }
   label.campo { display:block; margin-top:10px; font-weight:700; font-size:.92rem; }
   label.campo small { display:block; color:#9a9a9a; font-weight:400; }
-  input[type=text], input[type=number], input[type=url], input[type=tel], input[type=time] { width:100%; box-sizing:border-box; margin-top:6px; padding:11px; border-radius:10px; border:1px solid #3a3a3a; background:#111; color:#fff; font-size:1rem; }
+  input[type=text], input[type=password], input[type=number], input[type=url], input[type=tel], input[type=time] { width:100%; box-sizing:border-box; margin-top:6px; padding:11px; border-radius:10px; border:1px solid #3a3a3a; background:#111; color:#fff; font-size:1rem; }
   .estado { display:flex; align-items:center; gap:10px; }
   .estado .punto { width:14px; height:14px; border-radius:50%; background:#555; flex:none; }
   .estado .punto.si { background:#51cf66; box-shadow:0 0 10px #51cf66; } .estado .punto.no { background:#ff4d4d; box-shadow:0 0 10px #ff4d4d; }
@@ -41,11 +41,15 @@
   .guardar button:disabled { background:#3a3a3a; color:#888; }
   #toast { position:fixed; left:50%; bottom:90px; transform:translateX(-50%); background:#51cf66; color:#000; padding:12px 18px; border-radius:12px; font-weight:800; display:none; z-index:9; max-width:90%; text-align:center; }
   .vacio { text-align:center; color:#aaa; padding:40px 10px; }
+  .login { max-width:360px; margin:40px auto; background:#222; border-radius:16px; padding:20px; text-align:center; }
+  .login-titulo { font-size:1.3rem; font-weight:900; margin-bottom:6px; }
+  .login .interruptor { justify-content:center; }
+  .login-error { color:#ff8a8a; font-weight:700; }
   .oculto { display:none !important; }
 </style>
 </head>
 <body>
-<header><h1>⚙️ Ajustes</h1><a href="/cocina.html">🍳 Cocina</a></header>
+<header><h1>⚙️ Ajustes</h1><a href="/cocina">🍳 Cocina</a></header>
 <main id="app"><div class="vacio">Cargando…</div></main>
 <main id="form" class="oculto">
   <section>
@@ -86,6 +90,13 @@
   </section>
 
   <section>
+    <h2>🔑 Claves</h2>
+    <p class="ayuda">Para entrar a <b>papayanpopayan.com/cocina</b> (cocina y caja) y a <b>papayanpopayan.com/admin</b> (esta página). Si alguien que se fue tenía la clave, cámbiala aquí. Mínimo 6 letras o números, sin espacios.</p>
+    <label class="campo">Clave de cocina (actual)<input type="text" id="claveCocina" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+    <label class="campo">Nueva clave de administrador<small>Déjala vacía para no cambiarla. Si la cambias, anótala: no se puede ver después.</small><input type="text" id="claveAdmin" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="(sin cambios)"></label>
+  </section>
+
+  <section>
     <h2>⭐ Google</h2>
     <p class="ayuda">Lo que sale en la tarjeta de reseñas de la página. Cópialo de tu perfil de Google cuando cambie.</p>
     <label class="campo">Estrellas<input type="number" id="googleEstrellas" min="0" max="5" step="0.1"></label>
@@ -102,7 +113,7 @@ const $ = (id) => document.getElementById(id);
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
 const DIAS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
 const ORDEN = [1, 2, 3, 4, 5, 6, 0];
-const CAMPOS = ["minutosPreparacion", "cuposPorFranja", "enlacePago", "nombrePago", "whatsappBot", "tiempoEntrega", "avisarCuandoQuedan", "googleEstrellas", "googleResenas"];
+const CAMPOS = ["minutosPreparacion", "cuposPorFranja", "enlacePago", "nombrePago", "whatsappBot", "tiempoEntrega", "avisarCuandoQuedan", "googleEstrellas", "googleResenas", "claveCocina", "claveAdmin"];
 let datos = null;
 let horario = null; // copia editable
 let cambios = false;
@@ -201,20 +212,38 @@ $("bCerrar").onclick = async () => {
 $("guardar").onclick = async () => {
   const cuerpo = { horario, separarActivo: $("separarActivo").checked };
   for (const c of CAMPOS) cuerpo[c] = $(c).value;
+  const nuevaAdmin = cuerpo.claveAdmin.trim();
+  if (nuevaAdmin && !confirm(`La nueva clave de administrador será:\n\n${nuevaAdmin}\n\n¿La anotaste?`)) return;
   $("guardar").disabled = true;
-  if (await enviar(cuerpo)) toast("✅ Guardado. Ya se ve en la página y en el bot.");
-  else $("guardar").disabled = false;
+  if (await enviar(cuerpo)) {
+    if (nuevaAdmin) { clave = nuevaAdmin; localStorage.setItem("claveAdmin", clave); }
+    toast("✅ Guardado. Ya se ve en la página y en el bot.");
+  } else $("guardar").disabled = false;
 };
 window.addEventListener("beforeunload", (e) => { if (cambios) { e.preventDefault(); e.returnValue = ""; } });
 
+function pedirClave(error) {
+  localStorage.removeItem("claveAdmin");
+  const cont = $("app"); cont.innerHTML = "";
+  const f = el("form", "login");
+  f.append(el("div", "login-titulo", "⚙️ Administrador"), el("p", "ayuda", "Escribe la clave de administrador. Solo se pide una vez en este celular."));
+  const inp = el("input"); inp.type = "password"; inp.placeholder = "Clave"; inp.required = true; inp.autocomplete = "current-password";
+  const ver = el("label", "interruptor"); const cb = el("input"); cb.type = "checkbox"; cb.onchange = () => (inp.type = cb.checked ? "text" : "password"); ver.append(cb, " Mostrar clave");
+  const b = el("button", "b b-verde", "Entrar"); b.type = "submit"; b.style.width = "100%"; b.style.marginTop = "12px";
+  f.append(inp, ver, b);
+  if (error) f.appendChild(el("p", "login-error", error));
+  f.onsubmit = (e) => { e.preventDefault(); clave = inp.value.trim(); cargar(); };
+  cont.appendChild(f); inp.focus();
+}
+
 async function cargar() {
-  if (!clave) clave = prompt("Clave de administrador:") || "";
+  if (!clave) return pedirClave("");
   const r = await fetch("/api/ajustes?clave=" + encodeURIComponent(clave));
   const d = await r.json().catch(() => ({}));
   if (!r.ok) {
-    if (r.status === 401) localStorage.removeItem("claveAdmin");
+    if (r.status === 401) return pedirClave("Clave incorrecta. Intenta otra vez. (Si te equivocas muchas veces se bloquea 15 minutos.)");
     $("app").innerHTML = "";
-    $("app").appendChild(el("div", "vacio", r.status === 401 ? "Clave incorrecta. Abre /ajustes.html?clave=TU_CLAVE" : d.error || "No se pudo cargar."));
+    $("app").appendChild(el("div", "vacio", d.error || "No se pudo cargar."));
     return;
   }
   localStorage.setItem("claveAdmin", clave);
