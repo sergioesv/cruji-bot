@@ -49,10 +49,13 @@
   .chips button.lleno { opacity:.5; cursor:not-allowed; color:var(--suave); }
   .chips button small { display:block; font-size:.7rem; color:#ff8a5c; font-weight:700; }
   label { display:block; margin:10px 0 4px; font-weight:600; }
-  .barra { position:fixed; left:0; right:0; bottom:0; background:rgba(11,11,13,.96); border-top:1px solid var(--borde); padding:12px 16px calc(12px + env(safe-area-inset-bottom)); }
+  .barra { position:sticky; z-index:5; bottom:0; margin-bottom:22px; background:rgba(11,11,13,.96); border-top:1px solid var(--borde); padding:12px 16px calc(12px + env(safe-area-inset-bottom)); }
   .barra div { max-width:520px; margin:0 auto; }
   .grande { width:100%; padding:16px; border:none; border-radius:14px; background:linear-gradient(90deg,var(--marca),#ff3d00); color:#fff; font-size:1.15rem; font-weight:800; cursor:pointer; box-shadow:0 0 18px rgba(255,106,0,.6); }
   .grande:disabled { background:#3a332d; color:#888; box-shadow:none; }
+  .falta { border-radius:14px; animation:falta 1.6s ease-out; }
+  @keyframes falta { 0%,40% { box-shadow:0 0 0 3px #ff6b6b, 0 0 22px rgba(255,107,107,.6); } 10%,30% { transform:translateX(-6px); } 20% { transform:translateX(6px); } 100% { box-shadow:0 0 0 0 transparent; transform:none; } }
+  .falta-msg { color:#ff6b6b; font-weight:700; margin:8px 0 0; }
   .error { color:#ff6b6b; margin:0 0 8px; font-weight:600; min-height:1em; }
   .estado { text-align:center; padding:12px 8px; }
   .estado .icono { font-size:4rem; }
@@ -68,7 +71,7 @@
   .pasos div.hecho { color:var(--ok); font-weight:700; text-shadow:0 0 8px rgba(92,242,122,.5); }
   .caja { background:var(--tarjeta); border:1px solid var(--borde); border-radius:14px; padding:14px; text-align:left; margin-top:14px; }
   .oculto { display:none !important; }
-  .pie { max-width:520px; margin:0 auto; padding:8px 16px 150px; display:flex; gap:14px; align-items:flex-start; color:var(--suave); font-size:.95rem; border-top:1px solid var(--borde); padding-top:20px; }
+  .pie { max-width:520px; margin:0 auto; padding:8px 16px 40px; display:flex; gap:14px; align-items:flex-start; color:var(--suave); font-size:.95rem; border-top:1px solid var(--borde); padding-top:20px; }
   .pie-logo { width:64px; height:auto; flex:none; }
   .pie b { color:var(--tinta); font-size:1.05rem; }
   .pie a { color:var(--cian); }
@@ -96,13 +99,13 @@
 
 <main id="vistaPedido">
   <div id="cerrado" class="aviso oculto"></div>
-  <h2>1. ¿Qué quieres?</h2>
+  <h2 id="tituloProductos">1. ¿Qué quieres?</h2>
   <div id="productos">Cargando menú…</div>
 
   <label for="notas" style="margin-top:16px">¿Algo especial? <span style="font-weight:400;color:var(--suave)">(opcional)</span></label>
   <input id="notas" maxlength="120" placeholder="Ej: una sin salsas, la otra bien tostada">
 
-  <h2>2. ¿En cuánto llegas?</h2>
+  <h2 id="tituloLlegada">2. ¿En cuánto llegas?</h2>
   <div class="chips" id="llegada"></div>
   <p><small id="explicaLlegada" style="color:var(--suave)"></small></p>
 
@@ -143,6 +146,13 @@
   </div>
 </main>
 
+<div class="barra" id="barra">
+  <div>
+    <p class="error" id="error"></p>
+    <button class="grande" id="separar" disabled>Separar mi pedido</button>
+  </div>
+</div>
+
 <div class="resena" id="resena" hidden></div>
 <footer class="pie" id="pie">
   <img src="logo.jpg" alt="" class="pie-logo">
@@ -155,12 +165,6 @@
   </div>
 </footer>
 
-<div class="barra" id="barra">
-  <div>
-    <p class="error" id="error"></p>
-    <button class="grande" id="separar" disabled>Separar mi pedido</button>
-  </div>
-</div>
 
 <script>
 const $ = (id) => document.getElementById(id);
@@ -347,7 +351,7 @@ function pintarLlegada() {
     if (lleno) { const sm = document.createElement("small"); sm.textContent = "lleno"; b.appendChild(sm); }
     b.className = lleno ? "lleno" : llegaEn === m ? "sel" : "";
     b.disabled = lleno;
-    b.onclick = () => { llegaEn = m; pintarLlegada(); actualizarBoton(); };
+    b.onclick = () => { llegaEn = m; quitarAviso(cont); pintarLlegada(); actualizarBoton(); };
     cont.appendChild(b);
   }
   const todoLleno = menu.opcionesLlegada.every((m) => libres[m] === 0);
@@ -387,15 +391,35 @@ function itemsParaEnviar() {
 function actualizarBoton() {
   const { t, n } = total();
   $("separar").textContent = n ? `Separar mi pedido · ${pesos(t)}` : "Separar mi pedido";
-  $("separar").disabled = !menu || !menu.abierto || !n;
+  if (n) quitarAviso($("productos"));
+  $("separar").disabled = !menu || !menu.abierto;
 }
+
+// Lleva al cliente a lo que le falta, lo marca en rojo y le dice qué es
+function senalar(el, msg, arriba) {
+  $("error").textContent = msg.replace("👆 ", "Falta: ");
+  document.querySelectorAll(".falta-msg").forEach((m) => m.remove());
+  const aviso = document.createElement("p");
+  aviso.className = "falta-msg";
+  aviso.textContent = msg;
+  el.insertAdjacentElement("afterend", aviso);
+  (arriba || el).scrollIntoView({ behavior: "smooth", block: "start" });
+  el.classList.remove("falta"); void el.offsetWidth; el.classList.add("falta");
+  if (el.tagName === "INPUT") setTimeout(() => el.focus({ preventScroll: true }), 450);
+  if (navigator.vibrate) navigator.vibrate(60);
+}
+// Cuando ya lo arregla, se quita el aviso
+function quitarAviso(el) { const m = el.nextElementSibling; if (m && m.classList.contains("falta-msg")) { m.remove(); $("error").textContent = ""; } }
+$("nombre").addEventListener("input", () => quitarAviso($("nombre")));
+$("telefono").addEventListener("input", () => quitarAviso($("telefono")));
 
 $("separar").onclick = async () => {
   $("error").textContent = "";
-  if (llegaEn == null) { $("error").textContent = "Elige en cuánto tiempo llegas."; return; }
+  if (!total().n) return senalar($("productos"), "👆 Elige qué quieres", $("tituloProductos"));
+  if (llegaEn == null) return senalar($("llegada"), "👆 Elige en cuánto llegas", $("tituloLlegada"));
   const nombre = $("nombre").value.trim(), telefono = $("telefono").value.trim();
-  if (nombre.length < 2) { $("error").textContent = "Escribe tu nombre."; $("nombre").focus(); return; }
-  if (telefono.replace(/\D/g, "").length < 10) { $("error").textContent = "Escribe tu celular (10 números)."; $("telefono").focus(); return; }
+  if (nombre.length < 2) return senalar($("nombre"), "👆 Escribe tu nombre");
+  if (telefono.replace(/\D/g, "").length < 10) return senalar($("telefono"), "👆 Escribe tu celular (10 números)");
   const items = itemsParaEnviar();
   const notas = $("notas").value.trim();
   $("separar").disabled = true;
