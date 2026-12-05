@@ -3136,6 +3136,8 @@ function datosMenuWeb() {
       opciones: p.opciones || [],
       agotado: agotados.has(id),
       esAdicion: esAdicion(id),
+      esBebida: esBebida(id),
+      corto: p.corto || "",
       llevaSalsas: llevaSalsas(id),
       etiqueta: esAdicion(id) ? etiquetaAdicion(id) : "",
       adiciones: adicionesDe(id),
@@ -3345,6 +3347,19 @@ function guardarComprobante(s, dataUrl) {
 const archivoComprobante = (s) => path.join(CARPETA_COMPROBANTES(), `${s.codigo}-${s.token}.jpg`);
 
 // Cola única de cocina, EN ORDEN: página, caja y WhatsApp. Primero lo que toca cocinar antes.
+// Lo que hay que preparar de un pedido, para el resumen del cocinero: [{ n: "Salchipapa doble", c: 2, tipo: "comida" }]
+function piezasCocina(items) {
+  const out = [];
+  for (const i of items || []) {
+    const p = PRODUCTOS[i.id];
+    if (!p) continue;
+    const sabor = i.nota && saboresDe(i.id).includes(i.nota) ? ` ${i.nota}` : "";
+    out.push({ n: (p.corto || p.nombre) + sabor, c: Number(i.cantidad) || 1, tipo: esBebida(i.id) ? "bebida" : esAdicion(i.id) ? "adicion" : "comida" });
+    for (const a of i.adiciones || []) if (PRODUCTOS[a.id]) out.push({ n: "+ " + etiquetaAdicion(a.id), c: (Number(a.cantidad) || 1) * (Number(i.cantidad) || 1), tipo: "adicion" });
+  }
+  return out;
+}
+
 function colaCocina() {
   const t = ahora();
   const cola = separados.filter(separadoActivo).map((s) => ({
@@ -3355,6 +3370,7 @@ function colaCocina() {
     orden: Math.max(horaDeCocinar(s), s.ts),
     tocaCocinar: horaDeCocinar(s) <= t,
     comprobante: s.pago === "por_revisar" || (s.comprobantes > 0 && s.pago !== "al_recoger"),
+    piezas: piezasCocina(s.items),
   }));
   for (const c of clientes.values()) {
     const p = c.pedido;
@@ -3363,6 +3379,7 @@ function colaCocina() {
       codigo: p.codigo,
       nombre: c.nombre || "Cliente",
       lista: p.lista,
+      piezas: piezasCocina(p.items),
       notas: [p.salsas ? `Salsas: ${p.salsas}` : "", p.notas || ""].filter(Boolean).join(" · "),
       total: p.total,
       estado: "nuevo",
