@@ -3014,7 +3014,7 @@ function armarItems(lista, { notaLibre = false } = {}) {
       salsas = !no.length ? "" : !si.length ? "SIN SALSAS" : no.length <= si.length ? `sin ${no.join(", ").toLowerCase()}` : `solo ${si.join(", ").toLowerCase()}`;
     }
     // En caja se escribe a mano lo especial de cada unidad ("sin piña", "bien tostada")
-    if (notaLibre && it.nota) salsas = cortar(String(it.nota).replace(/\s+/g, " ").trim(), 60);
+    if (notaLibre && it.nota) salsas = [salsas, cortar(String(it.nota).replace(/\s+/g, " ").trim(), 60)].filter(Boolean).join(", ");
     const previo = items.find((x) => x.id === it.id && x.nota === opcion && x.salsas === salsas && JSON.stringify(x.adiciones) === JSON.stringify(adiciones));
     if (previo) previo.cantidad += cantidad;
     else items.push({ id: it.id, cantidad, nota: opcion, adiciones, salsas });
