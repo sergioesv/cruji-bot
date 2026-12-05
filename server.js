@@ -519,6 +519,20 @@ function aMinutos(v) {
 }
 const ABRE = aMinutos(NEGOCIO.horaAbre);
 const CIERRA = aMinutos(NEGOCIO.horaCierra);
+const NOMBRES_DIAS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+const sinTilde = (t) => String(t).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+const DIAS_CERRADO = new Set((NEGOCIO.diasCerrado || []).map((d) => NOMBRES_DIAS.findIndex((n) => sinTilde(n) === sinTilde(d))).filter((i) => i >= 0));
+function diaBogota() {
+  const d = new Intl.DateTimeFormat("en-US", { timeZone: "America/Bogota", weekday: "short" }).format(new Date(ahora()));
+  return ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(d);
+}
+// "de lunes a sábado" / "todos los días"
+function textoDias() {
+  if (!DIAS_CERRADO.size) return "todos los días";
+  const abiertos = [1, 2, 3, 4, 5, 6, 0].filter((i) => !DIAS_CERRADO.has(i));
+  const seguidos = abiertos.every((d, i) => i === 0 || [1, 2, 3, 4, 5, 6, 0].indexOf(d) === [1, 2, 3, 4, 5, 6, 0].indexOf(abiertos[i - 1]) + 1);
+  return seguidos && abiertos.length > 2 ? `de ${NOMBRES_DIAS[abiertos[0]]} a ${NOMBRES_DIAS[abiertos.at(-1)]}` : abiertos.map((i) => NOMBRES_DIAS[i]).join(", ");
+}
 let cerradoManual = false;
 
 function minutosBogota() {
@@ -532,6 +546,7 @@ function minutosBogota() {
   return valor("hour") * 60 + valor("minute");
 }
 function dentroDeHorario() {
+  if (DIAS_CERRADO.has(diaBogota())) return false;
   if (ABRE == null || CIERRA == null) return true;
   const m = minutosBogota();
   return ABRE <= CIERRA ? m >= ABRE && m < CIERRA : m >= ABRE || m < CIERRA;
@@ -544,7 +559,10 @@ function fmtHora(min) {
 }
 function mensajeCerrado() {
   if (cerradoManual) return "Por ahora no estamos recibiendo pedidos 😔 ¡Gracias por escribirnos! Vuelve a intentarlo más tarde.";
-  return `Ahora estamos cerrados 😴 Atendemos de ${fmtHora(ABRE)} a ${fmtHora(CIERRA)}. ¡Te esperamos!`;
+  const horas = ABRE != null && CIERRA != null ? ` de ${fmtHora(ABRE)} a ${fmtHora(CIERRA)}` : "";
+  const cuando = `${textoDias()}${horas}${horas.endsWith(".") ? "" : "."}`;
+  if (DIAS_CERRADO.has(diaBogota())) return `Hoy ${NOMBRES_DIAS[diaBogota()]} descansamos 😴 Atendemos ${cuando} ¡Te esperamos!`;
+  return `Ahora estamos cerrados 😴 Atendemos ${cuando} ¡Te esperamos!`;
 }
 
 // ======================= CLIENTES (memoria) =======================
@@ -1201,7 +1219,7 @@ function infoNegocio() {
   l.push(NEQUI ? "Formas de pago: efectivo al recibir o Nequi." : "Forma de pago: efectivo al recibir.");
   if (LOCAL) l.push(`También se puede recoger en el local: ${LOCAL}.`);
   else l.push("Solo domicilios (no hay para recoger).");
-  if (ABRE != null && CIERRA != null) l.push(`Horario: de ${fmtHora(ABRE)} a ${fmtHora(CIERRA)}.`);
+  if (ABRE != null && CIERRA != null) l.push(`Horario: ${textoDias()} de ${fmtHora(ABRE)} a ${fmtHora(CIERRA)}.`);
   if (SALSAS.incluidas?.length) l.push(`Salsas incluidas gratis: ${SALSAS.incluidas.join(", ")}.`);
   if (INFORMACION) l.push(INFORMACION);
   return l.join("\n");
@@ -3081,7 +3099,7 @@ function datosMenuWeb() {
     mensajeCerrado: !SEPARAR_ACTIVO ? "Por ahora no se puede separar desde la página." : abierto() ? "" : mensajeCerrado(),
     direccionLocal: LOCAL,
     telefono: soloDigitos(NEGOCIO.telefonoPublico || NEGOCIO.telefono),
-    horario: String(NEGOCIO.horarioTexto || "").trim() || (ABRE != null && CIERRA != null ? `Todos los días de ${fmtHora(ABRE)} a ${fmtHora(CIERRA)}` : ""),
+    horario: String(NEGOCIO.horarioTexto || "").trim() || (ABRE != null && CIERRA != null ? `${textoDias()[0].toUpperCase()}${textoDias().slice(1)} de ${fmtHora(ABRE)} a ${fmtHora(CIERRA)}` : ""),
     enlaceMaps: String(NEGOCIO.enlaceGoogleMaps || "").trim(),
     enlaceResena: String(NEGOCIO.enlaceResena || NEGOCIO.enlaceGoogleMaps || "").trim(),
     google: { estrellas: Number(NEGOCIO.googleEstrellas) || 0, resenas: Number(NEGOCIO.googleResenas) || 0 },
@@ -3563,6 +3581,16 @@ function datosGoogle() {
     ...(LOCAL ? { address: { "@type": "PostalAddress", streetAddress: LOCAL.split(",")[0].trim(), addressLocality: NEGOCIO.ciudad || "", addressRegion: NEGOCIO.departamento || "", addressCountry: "CO" } } : {}),
     ...(LOCAL_GPS ? { geo: { "@type": "GeoCoordinates", latitude: LOCAL_GPS.lat, longitude: LOCAL_GPS.lng } } : {}),
     ...(NEGOCIO.enlaceGoogleMaps ? { hasMap: NEGOCIO.enlaceGoogleMaps } : {}),
+    ...(ABRE != null && CIERRA != null
+      ? {
+          openingHoursSpecification: [{
+            "@type": "OpeningHoursSpecification",
+            dayOfWeek: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"].filter((_, i) => !DIAS_CERRADO.has(i)),
+            opens: `${String(Math.floor(ABRE / 60)).padStart(2, "0")}:${String(ABRE % 60).padStart(2, "0")}`,
+            closes: `${String(Math.floor(CIERRA / 60)).padStart(2, "0")}:${String(CIERRA % 60).padStart(2, "0")}`,
+          }],
+        }
+      : {}),
     servesCuisine: "Comida rápida",
     priceRange: "$",
     acceptsReservations: false,
@@ -3725,7 +3753,7 @@ app.listen(PORT, () => {
   console.log(`Bot de ${MARCA} corriendo en puerto ${PORT}`);
   console.log(
     `Equipo: ${EQUIPO.length} celular(es) | Modelo: ${GROQ_MODEL} | Barrios: ${BARRIOS.join(", ") || "todos"} | Horario: ${
-      ABRE != null && CIERRA != null ? `${fmtHora(ABRE)} a ${fmtHora(CIERRA)}` : "siempre abierto"
+      ABRE != null && CIERRA != null ? `${textoDias()} ${fmtHora(ABRE)} a ${fmtHora(CIERRA)}` : "siempre abierto"
     } | Nequi: ${NEQUI ? "sí" : "no"}`
   );
   console.log(
