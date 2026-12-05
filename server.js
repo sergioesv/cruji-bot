@@ -135,6 +135,38 @@ const minutosMaximosEntrega = () => {
 const IDS = Object.keys(PRODUCTOS);
 const agotados = new Set();
 const esBebida = (id) => norm(PRODUCTOS[id]?.categoria).includes("bebida");
+// Adiciones (menu.js → esAdicion): no se venden solas, van encima de los productos que las nombran en "adiciones"
+const esAdicion = (id) => PRODUCTOS[id]?.esAdicion === true;
+const adicionesDe = (id) => (PRODUCTOS[id]?.adiciones || []).filter((a) => PRODUCTOS[a] && esAdicion(a));
+const etiquetaAdicion = (a) => String(PRODUCTOS[a].etiqueta || PRODUCTOS[a].nombre).trim();
+// "papa, chorizo, lomo o pollo $4.000 · salchicha $3.000 · queso $1.000"
+function textoPreciosAdiciones(ids) {
+  const porPrecio = new Map();
+  for (const a of ids.filter((x) => !agotados.has(x))) porPrecio.set(PRODUCTOS[a].precio, [...(porPrecio.get(PRODUCTOS[a].precio) || []), etiquetaAdicion(a)]);
+  return [...porPrecio]
+    .sort((x, y) => y[0] - x[0])
+    .map(([precio, n]) => `${n.length > 1 ? n.slice(0, -1).join(", ") + " o " + n.at(-1) : n[0]} ${pesos(precio)}`)
+    .join(" · ");
+}
+// Una línea por grupo de productos que comparten las mismas adiciones
+function lineasAdiciones() {
+  const grupos = new Map();
+  for (const id of IDS) {
+    const ads = adicionesDe(id);
+    if (!ads.length || esAdicion(id)) continue;
+    const k = ads.join(",");
+    grupos.set(k, [...(grupos.get(k) || []), id]);
+  }
+  return [...grupos].map(([k, ids]) => {
+    const cats = [...new Set(ids.map((id) => PRODUCTOS[id].categoria))];
+    const para =
+      cats.length === 1 && IDS.filter((x) => PRODUCTOS[x].categoria === cats[0] && !esAdicion(x)).length === ids.length && ids.length > 1
+        ? `a las ${minuscula(String(cats[0]).replace(/\p{Extended_Pictographic}/gu, "").trim())}`
+        : `${ids.length === 1 ? "al" : "a"} ${ids.map((id) => minuscula(PRODUCTOS[id].corto || PRODUCTOS[id].nombre)).join(", ")}`;
+    const ads = k.split(",");
+    return ads.length === 1 ? `➕ ${mayuscula(para)} solo se le adiciona ${etiquetaAdicion(ads[0])} (${pesos(PRODUCTOS[ads[0]].precio)})` : `➕ Adiciones ${para}: ${textoPreciosAdiciones(ads)}`;
+  });
+}
 
 function buscarProducto(texto) {
   const t = norm(texto);
@@ -251,7 +283,8 @@ function textoTarifas() {
 
 // Menú: lo principal (productos y combos) con detalle; bebidas y salsas en una línea al final.
 // Los sabores no se listan aquí: el bot los pregunta cuando el cliente pide ese producto.
-const minuscula = (s) => s.charAt(0).toLowerCase() + s.slice(1);
+// Marcas como "Coca-Cola" (con otra mayúscula en la primera palabra) se dejan como están
+const minuscula = (s) => (/^\S+\p{Lu}/u.test(s.split(/\s/)[0] || "") ? s : s.charAt(0).toLowerCase() + s.slice(1));
 // Plural simple en español, solo para la primera palabra (agua→aguas, salchipapa→salchipapas, té→tés)
 function formaPlural(palabra) {
   const t = String(palabra || "");
@@ -317,6 +350,7 @@ function menuTexto() {
       }
       continue;
     }
+    if (ids.every(esAdicion)) continue; // van en las líneas de adiciones
     if (esCategoria(cat, "salsa")) {
       if (disponibles.length) salsaExtra = Math.min(...disponibles.map((id) => PRODUCTOS[id].precio));
       continue;
@@ -331,6 +365,7 @@ function menuTexto() {
     });
     principales.push(CORTO ? lineas.join("\n") : `*${cat}*\n${lineas.join("\n")}`);
   }
+  alFinal.unshift(...lineasAdiciones());
   if (SALSAS.incluidas?.length && SALSAS_EN_MENU) {
     const sal = SALSAS.incluidas.map(minuscula);
     alFinal.push(`🌶️ Incluye ${sal.length <= 2 ? sal.join(" o ") : sal.slice(0, -1).join(", ") + " y " + sal.at(-1)}${salsaExtra != null ? ` (porción extra ${pesos(salsaExtra)})` : ""}`);
@@ -346,12 +381,12 @@ function menuTexto() {
 
 // Menú en renglones sin viñetas ni emojis: un producto por línea y las bebidas aparte, en negrita
 function menuRenglones() {
-  const platos = IDS.filter((id) => !agotados.has(id) && !esBebida(id) && !esCategoria(PRODUCTOS[id].categoria, "salsa")).map(
+  const platos = IDS.filter((id) => !agotados.has(id) && !esBebida(id) && !esAdicion(id) && !esCategoria(PRODUCTOS[id].categoria, "salsa")).map(
     (id) => `${PRODUCTOS[id].corto || PRODUCTOS[id].nombre} — ${pesos(PRODUCTOS[id].precio)}`
   );
   const bebidas = IDS.filter((id) => esBebida(id) && !agotados.has(id));
   const tomar = bebidas.length ? `*Para tomar:* ${minuscula(nombresBebidas())}, desde ${pesos(Math.min(...bebidas.map((id) => PRODUCTOS[id].precio)))}` : "";
-  return unir(platos.join("\n"), tomar);
+  return unir(platos.join("\n"), lineasAdiciones().join("\n"), tomar);
 }
 
 // ======================= HORARIO =======================
@@ -1050,6 +1085,10 @@ function promptSistema() {
       let linea = `- ${id}: ${p.nombre} (${pesos(p.precio)})`;
       if (p.opciones?.length) linea += ` | opciones: ${p.opciones.join(", ")}`;
       if (p.detalle) linea += ` | ${p.detalle}`;
+      if (esAdicion(id)) {
+        const para = IDS.filter((x) => adicionesDe(x).includes(id)).map((x) => PRODUCTOS[x].nombre);
+        linea += ` | ADICIÓN: no se vende sola${para.length ? `; solo va con: ${para.join(", ")}` : ""}`;
+      } else if (adicionesDe(id).length) linea += ` | se le puede adicionar: ${adicionesDe(id).map(etiquetaAdicion).join(", ")}`;
       if (agotados.has(id)) linea += " | AGOTADO HOY: no lo ofrezcas";
       return linea;
     })
@@ -2869,6 +2908,9 @@ function datosMenuWeb() {
       descripcion: p.descripcion || "",
       opciones: p.opciones || [],
       agotado: agotados.has(id),
+      esAdicion: esAdicion(id),
+      etiqueta: esAdicion(id) ? etiquetaAdicion(id) : "",
+      adiciones: adicionesDe(id),
     };
   });
   return {
@@ -2913,13 +2955,20 @@ function crearSeparado(body, ip) {
   const items = [];
   for (const it of Array.isArray(body?.items) ? body.items.slice(0, 20) : []) {
     const p = PRODUCTOS[it?.id];
-    const cantidad = Math.floor(Number(it?.cantidad));
-    if (!p || !(cantidad > 0)) continue;
+    const cantidad = Math.min(15, Math.floor(Number(it?.cantidad)));
+    if (!p || esAdicion(it.id) || !(cantidad > 0)) continue; // las adiciones solo van dentro de un producto
     if (agotados.has(it.id)) return { error: `${p.nombre} se agotó por hoy 😔 Quítalo y vuelve a intentar.` };
     const opcion = (p.opciones || []).includes(it.opcion) ? it.opcion : "";
-    const previo = items.find((x) => x.id === it.id && x.nota === opcion);
-    if (previo) previo.cantidad += cantidad;
-    else items.push({ id: it.id, cantidad, nota: opcion });
+    const adiciones = [];
+    for (const a of Array.isArray(it.adiciones) ? it.adiciones.slice(0, 10) : []) {
+      const n = Math.min(15, Math.floor(Number(a?.cantidad)));
+      if (!adicionesDe(it.id).includes(a?.id) || !(n > 0)) continue;
+      if (agotados.has(a.id)) return { error: `La ${PRODUCTOS[a.id].nombre.toLowerCase()} se agotó por hoy 😔` };
+      const ya = adiciones.find((x) => x.id === a.id);
+      if (ya) ya.cantidad += n;
+      else adiciones.push({ id: a.id, cantidad: n });
+    }
+    items.push({ id: it.id, cantidad, nota: opcion, adiciones });
   }
   if (!items.length) return { error: "Elige al menos un producto." };
   if (unidades(items) > MAX_UNIDADES_WEB)
@@ -2929,7 +2978,12 @@ function crearSeparado(body, ip) {
   if (activosMios.length >= MAX_ACTIVOS_POR_PERSONA)
     return { error: "Ya tienes pedidos separados pendientes. Recógelos primero o escríbenos por WhatsApp." };
 
-  const subtotal = items.reduce((t, i) => t + (Number(PRODUCTOS[i.id].precio) || 0) * i.cantidad, 0);
+  const precioDe = (id) => Number(PRODUCTOS[id].precio) || 0;
+  const subtotal = items.reduce((t, i) => t + precioDe(i.id) * i.cantidad + i.adiciones.reduce((u, a) => u + precioDe(a.id) * a.cantidad, 0), 0);
+  // "2x Lomo papa + 1 queso + 1 pollo, 1x Burrito"
+  const lista = items
+    .map((i) => `${i.cantidad}x ${nombreItem(i)}${i.adiciones.map((a) => ` + ${a.cantidad} ${etiquetaAdicion(a.id)}`).join("")}`)
+    .join(", ");
   const s = {
     codigo: ++contador,
     token: crypto.randomBytes(12).toString("hex"),
@@ -2937,7 +2991,7 @@ function crearSeparado(body, ip) {
     telefono: tel,
     ip,
     items,
-    lista: listaCarrito(items),
+    lista,
     total: subtotal,
     ts: ahora(),
     llegada: ahora() + llegaEn * MIN,

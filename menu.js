@@ -20,6 +20,9 @@
  * Para agotar algo solo por hoy, NO lo borres: usa /agotado desde el celular de cocina.
  */
 
+// Lo que se le puede adicionar a las papas (los ids de la sección ADICIONES)
+const ADICIONES_PAPAS = ["adicion_papa", "adicion_chorizo", "adicion_lomo", "adicion_pollo", "adicion_salchicha", "queso"];
+
 export const PRODUCTOS = {
   // ---------- PAPAS ----------
   salchipapa_sencilla: {
@@ -29,6 +32,7 @@ export const PRODUCTOS = {
     categoria: "🍟 Papas",
     descripcion: "",
     alias: ["salchipapa", "salchipapas", "salchi", "salchis", "salchipapita", "salchipapitas", "sencilla", "sencillas", "normal", "salchipapa sencilla", "salchipapa normal"],
+    adiciones: ADICIONES_PAPAS,
     enLista: true,
   },
   salchipapa_lomo: {
@@ -38,6 +42,7 @@ export const PRODUCTOS = {
     categoria: "🍟 Papas",
     descripcion: "",
     alias: ["lomo", "lomo papa", "lomopapa", "lomito", "papa con lomo", "papas con lomo", "de lomo", "con lomo", "salchipapa de lomo", "salchipapa con lomo"],
+    adiciones: ADICIONES_PAPAS,
     enLista: true,
   },
   salchipapa_chorizo: {
@@ -47,6 +52,7 @@ export const PRODUCTOS = {
     categoria: "🍟 Papas",
     descripcion: "",
     alias: ["chorizo", "chori", "choris", "chori papa", "choripapa", "choripapas", "papa con chorizo", "papas con chorizo", "de chorizo", "con chorizo", "salchichori", "salchipapa de chorizo", "salchipapa con chorizo"],
+    adiciones: ADICIONES_PAPAS,
     enLista: true,
   },
   pollo_papa: {
@@ -56,6 +62,7 @@ export const PRODUCTOS = {
     categoria: "🍟 Papas",
     descripcion: "",
     alias: ["pollo", "pollo papa", "pollopapa", "papa con pollo", "papas con pollo", "de pollo", "con pollo", "salchipapa de pollo", "salchipapa con pollo"],
+    adiciones: ADICIONES_PAPAS,
     enLista: true,
   },
   salchipapa_doble: {
@@ -66,6 +73,7 @@ export const PRODUCTOS = {
     descripcion: "Doble porción con dos combinaciones",
     alias: ["doble", "salchipapa doble", "papa doble", "porcion doble", "la doble"],
     opciones: ["Lomo y chorizo", "Lomo y pollo", "Pollo y chorizo", "Salchicha y lomo", "Salchicha y pollo", "Salchicha y chorizo"], // ⚠️ ajusta a las combinaciones reales
+    adiciones: ADICIONES_PAPAS,
     enLista: true,
   },
 
@@ -77,33 +85,64 @@ export const PRODUCTOS = {
     categoria: "🌯 Burritos",
     descripcion: "",
     alias: ["burrito", "burritos", "burro"],
+    adiciones: ["queso"], // al burrito solo se le adiciona queso
     enLista: true,
   },
 
   // ---------- ADICIONES ----------
-  adicion: {
-    nombre: "Adición",
-    corto: "Adición",
-    precio: 4000, // ⚠️ escribiste 40000; se dejó en 4.000
+  // esAdicion: true = no se vende sola; va encima de un producto que la tenga en su lista "adiciones".
+  // etiqueta: cómo se nombra en la línea de adiciones del menú.
+  adicion_papa: {
+    nombre: "Adición de papa",
+    etiqueta: "papa",
+    precio: 4000,
     categoria: "➕ Adiciones",
-    descripcion: "De papa, chorizo, lomo o pollo",
-    alias: ["adicion", "adiciones", "adicion de papa", "adicion de chorizo", "adicion de lomo", "adicion de pollo", "extra de papa", "mas papa", "extra de lomo", "extra de pollo", "extra de chorizo"],
-    opciones: ["Papa", "Chorizo", "Lomo", "Pollo"],
+    esAdicion: true,
+    alias: ["adicion de papa", "extra de papa", "mas papa", "papa extra"],
+    enLista: false,
+  },
+  adicion_chorizo: {
+    nombre: "Adición de chorizo",
+    etiqueta: "chorizo",
+    precio: 4000,
+    categoria: "➕ Adiciones",
+    esAdicion: true,
+    alias: ["adicion de chorizo", "extra de chorizo", "mas chorizo", "chorizo extra"],
+    enLista: false,
+  },
+  adicion_lomo: {
+    nombre: "Adición de lomo",
+    etiqueta: "lomo",
+    precio: 4000,
+    categoria: "➕ Adiciones",
+    esAdicion: true,
+    alias: ["adicion de lomo", "extra de lomo", "mas lomo", "lomo extra"],
+    enLista: false,
+  },
+  adicion_pollo: {
+    nombre: "Adición de pollo",
+    etiqueta: "pollo",
+    precio: 4000,
+    categoria: "➕ Adiciones",
+    esAdicion: true,
+    alias: ["adicion de pollo", "extra de pollo", "mas pollo", "pollo extra"],
     enLista: false,
   },
   adicion_salchicha: {
     nombre: "Adición de salchicha",
-    corto: "Adición salchicha",
+    etiqueta: "salchicha",
     precio: 3000,
     categoria: "➕ Adiciones",
+    esAdicion: true,
     alias: ["adicion de salchicha", "extra de salchicha", "mas salchicha", "salchicha extra"],
     enLista: false,
   },
   queso: {
-    nombre: "Porción de queso",
-    corto: "Queso",
+    nombre: "Adición de queso",
+    etiqueta: "queso",
     precio: 1000,
     categoria: "➕ Adiciones",
+    esAdicion: true,
     alias: ["queso", "porcion de queso", "con queso", "extra queso", "adicion de queso", "quesito"],
     enLista: false,
   },
@@ -158,7 +197,8 @@ export const NEGOCIO = {
 - Si dice solo "una papa" o "unas papas" sin decir cuál, pregunta si la quiere salchipapa, lomo papa, chori papa o pollo papa, y pon falta_aclarar = true.
 - "chori" o "choripapa" = Chori papa. "lomito" = Lomo papa.
 - La salchipapa doble lleva dos combinaciones: si no dice cuáles, pregúntale.
-- "Adición" sola: pregunta de qué (papa, chorizo, lomo o pollo). La de salchicha es aparte. "Con queso" = agregar una Porción de queso.`,
+- Las adiciones NO se venden solas: van encima de un producto. A las papas se les puede adicionar papa, chorizo, lomo, pollo, salchicha o queso; al burrito SOLO queso. Si pide otra adición para el burrito, dile con amabilidad que al burrito solo se le pone queso.
+- Al anotar una adición, pon en la nota a qué producto va (ej: nota "para la lomo papa"). "Adición" sola: pregunta de qué y para cuál.`,
 
   // Al elegir de la lista: true = pregunta "¿cuántas?" con botones 1 · 2 · 3 · false = anota 1 y sigue
   preguntarCuantosEnLista: true,

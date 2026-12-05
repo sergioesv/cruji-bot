@@ -29,6 +29,11 @@
   select, input { width:100%; padding:12px; border-radius:10px; border:1px solid var(--borde); font-size:1rem; background:#1d1915; color:var(--tinta); }
   input:focus, select:focus { outline:none; border-color:var(--cian); box-shadow:0 0 0 2px rgba(46,230,230,.25); }
   .opcion { margin-top:8px; }
+  .adic { margin-top:10px; padding-top:10px; border-top:1px dashed #3a332d; }
+  .adic > small { display:block; color:var(--suave); margin-bottom:6px; }
+  .adic .chips button { padding:8px 12px; font-size:.9rem; white-space:nowrap; }
+  .adic .chips .quitar { border-style:dashed; color:var(--suave); }
+  .adic .chips button b { display:inline; color:var(--cian); margin-left:6px; }
   .agotado { opacity:.45; }
   .chips { display:flex; flex-wrap:wrap; gap:8px; }
   .chips button { padding:10px 14px; border-radius:999px; border:1px solid #3a332d; background:var(--tarjeta); color:var(--tinta); font-size:.95rem; cursor:pointer; }
@@ -126,8 +131,9 @@ async function cargar() {
 function pintarProductos() {
   const cont = $("productos");
   cont.innerHTML = "";
+  const porId = Object.fromEntries(menu.productos.map((x) => [x.id, x]));
   let categoria = null;
-  for (const p of menu.productos) {
+  for (const p of menu.productos.filter((x) => !x.esAdicion)) {
     if (p.categoria !== categoria) {
       categoria = p.categoria;
       const h = document.createElement("h2");
@@ -158,13 +164,60 @@ function pintarProductos() {
       sel.onchange = () => { carrito[p.id].opcion = sel.value; };
       d.appendChild(sel);
     }
+    // Adiciones de este producto: cada toque suma una; el número sale en el botón
+    const ads = p.adiciones.map((id) => porId[id]).filter((a) => a && !a.agotado);
+    let bloque = null;
+    if (ads.length && !p.agotado) {
+      bloque = document.createElement("div");
+      bloque.className = "adic" + (c.cantidad ? "" : " oculto");
+      const nota = document.createElement("small");
+      nota.textContent = ads.length === 1 ? `¿Le adicionas ${ads[0].etiqueta}?` : "¿Le adicionas algo? Cada toque suma una";
+      const chips = document.createElement("div");
+      chips.className = "chips";
+      for (const a of ads) {
+        const b = document.createElement("button");
+        const pintar = () => {
+          const n = (carrito[p.id]?.adiciones || {})[a.id] || 0;
+          b.className = n ? "sel" : "";
+          b.textContent = `+ ${a.etiqueta} ${pesos(a.precio)}`;
+          if (n) { const x = document.createElement("b"); x.textContent = "×" + n; b.appendChild(x); }
+        };
+        const sumar = (d) => {
+          const it = carrito[p.id];
+          if (!it) return;
+          it.adiciones = it.adiciones || {};
+          it.adiciones[a.id] = Math.max(0, Math.min(15, (it.adiciones[a.id] || 0) + d));
+          pintar();
+          actualizarBoton();
+        };
+        let presion = null, largo = false;
+        b.onpointerdown = () => { largo = false; presion = setTimeout(() => { largo = true; sumar(-1); }, 550); };
+        b.onpointerup = b.onpointerleave = () => clearTimeout(presion);
+        b.oncontextmenu = (e) => e.preventDefault();
+        b.onclick = () => { if (!largo) sumar(1); };
+        pintar();
+        chips.appendChild(b);
+      }
+      const quitar = document.createElement("button");
+      quitar.textContent = "✕ Quitar";
+      quitar.className = "quitar";
+      quitar.onclick = () => { if (carrito[p.id]) carrito[p.id].adiciones = {}; pintarProductos(); actualizarBoton(); };
+      chips.appendChild(quitar);
+      bloque.append(nota, chips);
+      d.appendChild(bloque);
+    }
     const cambiar = (delta) => {
-      const actual = carrito[p.id] || { cantidad: 0, opcion: sel ? sel.value : "" };
+      const actual = carrito[p.id] || { cantidad: 0, opcion: sel ? sel.value : "", adiciones: {} };
       actual.cantidad = Math.max(0, Math.min(15, actual.cantidad + delta));
+      if (!actual.cantidad) actual.adiciones = {};
       carrito[p.id] = actual;
       num.textContent = actual.cantidad;
       menos.disabled = actual.cantidad === 0;
       if (sel) sel.classList.toggle("oculto", actual.cantidad === 0);
+      if (bloque) {
+        bloque.classList.toggle("oculto", actual.cantidad === 0);
+        if (!actual.cantidad) bloque.querySelectorAll(".chips button").forEach((x) => { x.className = ""; x.querySelector("b")?.remove(); });
+      }
       actualizarBoton();
     };
     menos.onclick = () => cambiar(-1);
@@ -190,7 +243,13 @@ function pintarLlegada() {
 
 function total() {
   let t = 0, n = 0;
-  for (const p of menu.productos) { const c = carrito[p.id]; if (c && c.cantidad) { t += p.precio * c.cantidad; n += c.cantidad; } }
+  const porId = Object.fromEntries(menu.productos.map((x) => [x.id, x]));
+  for (const p of menu.productos) {
+    const c = carrito[p.id];
+    if (!c || !c.cantidad) continue;
+    t += p.precio * c.cantidad; n += c.cantidad;
+    for (const [id, k] of Object.entries(c.adiciones || {})) if (porId[id]) t += porId[id].precio * k;
+  }
   return { t, n };
 }
 
@@ -206,7 +265,7 @@ $("separar").onclick = async () => {
   const nombre = $("nombre").value.trim(), telefono = $("telefono").value.trim();
   if (nombre.length < 2) { $("error").textContent = "Escribe tu nombre."; $("nombre").focus(); return; }
   if (telefono.replace(/\D/g, "").length < 10) { $("error").textContent = "Escribe tu celular (10 números)."; $("telefono").focus(); return; }
-  const items = Object.entries(carrito).filter(([, c]) => c.cantidad > 0).map(([id, c]) => ({ id, cantidad: c.cantidad, opcion: c.opcion }));
+  const items = Object.entries(carrito).filter(([, c]) => c.cantidad > 0).map(([id, c]) => ({ id, cantidad: c.cantidad, opcion: c.opcion, adiciones: Object.entries(c.adiciones || {}).filter(([, k]) => k > 0).map(([a, k]) => ({ id: a, cantidad: k })) }));
   $("separar").disabled = true;
   $("separar").textContent = "Separando…";
   try {
