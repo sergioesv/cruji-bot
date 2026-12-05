@@ -38,11 +38,17 @@ Placa sencilla (ESP32 normal, una sola luz): `esp32/luz_pedidos/luz_pedidos.ino`
 
 ## ⚙️ Ajustes (administrador)
 
-**papayanpopayan.com/admin** → pide la clave de administrador una vez por celular (`ADMIN_CLAVE` en Railway, o la que se ponga en la misma página). Tras 10 claves malas desde el mismo lugar se bloquea 15 minutos.
+**papayanpopayan.com/admin** → pide la clave **cada vez** que se entra (no se queda abierto), tiene botón **🔒 Salir** y se cierra solo tras 10 minutos sin uso. Tras 10 claves malas desde el mismo lugar se bloquea 15 minutos.
+
+| Rol | Clave | Puede cambiar |
+|---|---|---|
+| 🍳 Cocina | `COCINA_CLAVE` | cola, caja, inventario |
+| ⚙️ Administrador | `ADMIN_CLAVE` | horario, abrir/cerrar, cupos, WhatsApp, Google, clave de cocina |
+| 👑 Super admin (dueño) | `SUPERADMIN_CLAVE` | todo, más el enlace/llave de pago, la clave del administrador y la suya |
 
 - **Horario por día**, con días cerrados y horarios que pasan de medianoche. El bot, la página y Google lo leen de aquí.
-- **🔑 Claves** de cocina y de administrador.
-- **Cerrar ya / Volver a abrir** para imprevistos (lo mismo que `/cerrar` y `/abrir`).
+- **🔑 Claves** de cocina, administrador y super admin (las tres deben ser distintas).
+- **Cerrar ya / Volver a abrir** para imprevistos, con un **mensaje para los clientes** ("Se fue la luz ⚡"): se elige uno rápido o se escribe. Por WhatsApp: `/cerrar se fue la luz` y `/abrir`.
 - Minutos de preparación, cupos, enlace de pago Bre-B, WhatsApp del bot, tiempo de domicilio, aviso de inventario y estrellas de Google.
 
 Lo que se guarda aquí manda sobre `menu.js` y queda en el disco (Volume).

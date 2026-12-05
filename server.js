@@ -532,6 +532,9 @@ function horarioDeMenu() {
 }
 let HORARIO = horarioDeMenu();
 let cerradoManual = false;
+// Lo que se les dice a los clientes cuando se cierra a mano ("Se fue la luz"). Lo escribe el equipo.
+let motivoCierre = "";
+const limpiarMotivo = (t) => String(t || "").replace(/\s+/g, " ").trim().slice(0, 200);
 
 function diaBogota() {
   const d = new Intl.DateTimeFormat("en-US", { timeZone: "America/Bogota", weekday: "short" }).format(new Date(ahora()));
@@ -597,7 +600,10 @@ function proximaApertura() {
   return "";
 }
 function mensajeCerrado() {
-  if (cerradoManual) return "Por ahora no estamos recibiendo pedidos 😔 ¡Gracias por escribirnos! Vuelve a intentarlo más tarde.";
+  if (cerradoManual) {
+    if (motivoCierre) return `Por ahora no estamos recibiendo pedidos 😔 ${/[.!?…)]$/u.test(motivoCierre) || /\p{Extended_Pictographic}$/u.test(motivoCierre) ? motivoCierre : motivoCierre + "."} ¡Gracias por escribirnos! Vuelve a intentarlo más tarde.`;
+    return "Por ahora no estamos recibiendo pedidos 😔 ¡Gracias por escribirnos! Vuelve a intentarlo más tarde.";
+  }
   const vuelta = proximaApertura();
   const inicio = HORARIO[diaBogota()] ? "Ahora estamos cerrados 😴" : `Hoy ${NOMBRES_DIAS[diaBogota()]} descansamos 😴`;
   const punto = (t) => (t.endsWith(".") ? t : t + ".");
@@ -2682,10 +2688,14 @@ async function comandoEquipo(a, texto, responder = null) {
     }
     case "abrir":
       cerradoManual = false;
+      motivoCierre = "";
+      guardarEstado();
       return responderA(`✅ Abierto: el bot está tomando pedidos.${dentroDeHorario() ? "" : "\n(Ojo: estás fuera del horario de menu.js, así que el bot seguirá diciendo que está cerrado.)"}`);
     case "cerrar":
       cerradoManual = true;
-      return responderA("🔒 Cerrado: el bot le dirá a los clientes nuevos que por ahora no hay pedidos. Los pedidos en curso siguen normales. Para reabrir: /abrir");
+      motivoCierre = limpiarMotivo(arg);
+      guardarEstado();
+      return responderA(`🔒 Cerrado. Los clientes nuevos verán:\n"${mensajeCerrado()}"\nLos pedidos en curso siguen normales. Para reabrir: /abrir${motivoCierre ? "" : "\n(Tip: /cerrar se fue la luz → les dice el motivo)"}`);
     case "agotado":
     case "hay": {
       const id = buscarProducto(arg);
@@ -3483,17 +3493,22 @@ const claveValida = (dada, clave) => {
 // Claves de cocina/admin/ESP32 con bloqueo: 10 claves malas desde la misma IP en 15 min = bloqueada 15 min.
 // Así las claves pueden ser fáciles de escribir sin que alguien las adivine probando.
 const fallosClave = new Map();
-function claveOk(req, ...claves) {
+// Devuelve el índice de la clave que coincide (0, 1, …) o -1. Cuenta los fallos para el bloqueo.
+function cualClave(req, claves) {
   const t = ahora();
   const f = (fallosClave.get(req.ip) || []).filter((x) => t - x < 15 * MIN);
-  if (f.length >= 10) return false;
+  if (f.length >= 10) return -1;
   const dada = req.query.clave || req.get("x-clave") || "";
-  if (claves.some((c) => claveValida(dada, c))) return true;
+  const i = claves.findIndex((c) => claveValida(dada, c));
+  if (i >= 0) return i;
   f.push(t);
   fallosClave.set(req.ip, f);
   if (fallosClave.size > 5000) fallosClave.clear();
-  return false;
+  return -1;
 }
+const claveOk = (req, ...claves) => cualClave(req, claves) >= 0;
+// /admin: el dueño (super admin) o el administrador
+const rolAdmin = (req) => ["super", "admin"][cualClave(req, [CLAVE_SUPER, CLAVE_ADMIN])] || "";
 
 // Límite sencillo por IP para que nadie llene la cocina de pedidos falsos
 const intentosPorIp = new Map();
@@ -3512,6 +3527,10 @@ function demasiadosIntentos(ip) {
 let CLAVE_ADMIN = String(env.ADMIN_CLAVE || "").trim();
 const CLAVE_COCINA_ENV = CLAVE_COCINA_WEB;
 const CLAVE_ADMIN_ENV = CLAVE_ADMIN;
+// 👑 Super admin = el dueño. Solo él cambia lo de la plata (enlace / llave de pago) y las claves de admin y super.
+let CLAVE_SUPER = String(env.SUPERADMIN_CLAVE || "").trim();
+const CLAVE_SUPER_ENV = CLAVE_SUPER;
+const SOLO_SUPER = { enlacePago: "el enlace o llave de pago", nombrePago: "el nombre del botón de pago", claveAdmin: "la clave del administrador", claveSuper: "la clave del super admin" };
 let WHATSAPP_BOT = soloDigitos(NEGOCIO.whatsappBot || env.NUMERO_BOT || "");
 let GOOGLE = { estrellas: Number(NEGOCIO.googleEstrellas) || 0, resenas: Number(NEGOCIO.googleResenas) || 0 };
 let ajustes = {}; // solo lo que se cambió en la página
@@ -3543,23 +3562,36 @@ function aplicarAjustes() {
   // Claves: las que se pongan en ⚙️ Ajustes mandan sobre las de Railway
   CLAVE_COCINA_WEB = ajustes.claveCocina || CLAVE_COCINA_ENV;
   CLAVE_ADMIN = ajustes.claveAdmin || CLAVE_ADMIN_ENV;
+  CLAVE_SUPER = ajustes.claveSuper || CLAVE_SUPER_ENV;
   HORARIO = Array.isArray(ajustes.horario) ? ajustes.horario.map((h) => (!h ? null : h.todoElDia ? { abre: 0, cierra: 0, todoElDia: true } : { abre: aMinutos(h.abre), cierra: aMinutos(h.cierra) })) : horarioDeMenu();
 }
-function verAjustes() {
-  const { claveAdmin, ...visibles } = ajustes; // la de admin nunca se muestra
+function verAjustes(rol = "admin") {
+  const { claveAdmin, claveSuper, ...visibles } = ajustes; // las de admin y super nunca se muestran
   return {
     ...DEFECTO,
     ...visibles,
     claveCocina: CLAVE_COCINA_WEB,
+    rol,
+    soloSuper: Object.keys(SOLO_SUPER),
     horario: horarioATexto(HORARIO),
     horarioTexto: textoHorario(),
     abiertoAhora: abierto(),
     cerradoManual,
+    motivoCierre,
     mensajeCerrado: abierto() ? "" : mensajeCerrado(),
   };
 }
 // Revisa y guarda lo que llega de la página. Devuelve un error en palabras, o "".
-function cambiarAjustes(b) {
+function cambiarAjustes(b, rol = "admin") {
+  if (rol !== "super") {
+    // El admin no puede tocar lo del dueño (se ignora si viene igual a lo que ya está)
+    for (const [campo, nombre] of Object.entries(SOLO_SUPER)) {
+      if (b[campo] === undefined || b[campo] === "") continue;
+      const actual = campo === "enlacePago" ? ENLACE_PAGO : campo === "nombrePago" ? NOMBRE_PAGO : null;
+      if (actual !== null && String(b[campo]).trim() === actual) continue;
+      return `🔒 Solo el dueño (super admin) puede cambiar ${nombre}.`;
+    }
+  }
   const nuevo = { ...ajustes };
   const numero = (campo, min, max) => {
     if (b[campo] === undefined) return "";
@@ -3596,13 +3628,14 @@ function cambiarAjustes(b) {
     if (w && !/^57\d{10}$/.test(w)) errores.push("El WhatsApp del bot debe tener 10 números.");
     else nuevo.whatsappBot = w;
   }
-  for (const [campo, nombre] of [["claveCocina", "de cocina"], ["claveAdmin", "de administrador"]]) {
+  for (const [campo, nombre] of [["claveCocina", "de cocina"], ["claveAdmin", "de administrador"], ["claveSuper", "de super admin"]]) {
     if (b[campo] === undefined || b[campo] === "") continue;
     const c = String(b[campo]).trim();
     if (!/^[A-Za-z0-9ñÑ._-]{6,40}$/.test(c)) errores.push(`La clave ${nombre} debe tener mínimo 6 letras o números, sin espacios.`);
     else nuevo[campo] = c;
   }
-  if ((nuevo.claveCocina || CLAVE_COCINA_ENV) === (nuevo.claveAdmin || CLAVE_ADMIN_ENV)) errores.push("La clave de cocina y la de administrador deben ser distintas.");
+  const claves = [nuevo.claveCocina || CLAVE_COCINA_ENV, nuevo.claveAdmin || CLAVE_ADMIN_ENV, nuevo.claveSuper || CLAVE_SUPER_ENV].filter(Boolean);
+  if (new Set(claves).size !== claves.length) errores.push("Las claves de cocina, administrador y super admin deben ser distintas.");
   if (b.tiempoEntrega !== undefined) nuevo.tiempoEntrega = cortar(String(b.tiempoEntrega || "").trim(), 40) || DEFECTO.tiempoEntrega;
   if (b.horario !== undefined) {
     if (!Array.isArray(b.horario) || b.horario.length !== 7) errores.push("El horario debe tener los 7 días.");
@@ -3621,7 +3654,11 @@ function cambiarAjustes(b) {
   }
   const error = errores.filter(Boolean).join(" ");
   if (error) return error;
-  if (b.cerradoManual !== undefined) cerradoManual = Boolean(b.cerradoManual);
+  if (b.cerradoManual !== undefined) {
+    cerradoManual = Boolean(b.cerradoManual);
+    if (!cerradoManual) motivoCierre = "";
+  }
+  if (b.motivoCierre !== undefined && cerradoManual) motivoCierre = limpiarMotivo(b.motivoCierre);
   ajustes = nuevo;
   aplicarAjustes();
   guardarEstado();
@@ -3648,6 +3685,7 @@ function guardarEstado() {
       agotados: [...agotados],
       ajustes,
       cerradoManual,
+      motivoCierre,
       agotadosAuto: [...agotadosAuto],
       sabores,
       inventario,
@@ -3692,6 +3730,7 @@ function cargarEstado() {
   for (const id of d.agotados || []) if (PRODUCTOS[id]) agotados.add(id);
   if (d.ajustes && typeof d.ajustes === "object") ajustes = d.ajustes;
   cerradoManual = Boolean(d.cerradoManual);
+  motivoCierre = cerradoManual ? limpiarMotivo(d.motivoCierre) : "";
   for (const id of d.agotadosAuto || []) if (PRODUCTOS[id]) agotadosAuto.add(id);
   for (const [id, lista] of Object.entries(d.sabores || {})) if (PRODUCTOS[id] && Array.isArray(lista)) sabores[id] = lista.map(String);
   for (const [k, n] of Object.entries(d.inventario || {})) if (PRODUCTOS[k.split("|")[0]] && Number.isFinite(Number(n))) inventario[k] = Number(n);
@@ -3836,17 +3875,19 @@ app.get("/api/cocina", (req, res) => {
 });
 // ⚙️ Ajustes generales (clave de administrador)
 app.get("/api/ajustes", (req, res) => {
-  if (!CLAVE_ADMIN) return res.status(503).json({ error: "Falta ADMIN_CLAVE en Railway." });
-  if (!claveOk(req, CLAVE_ADMIN)) return res.status(401).json({ error: "Clave incorrecta" });
-  res.json(verAjustes());
+  if (!CLAVE_ADMIN && !CLAVE_SUPER) return res.status(503).json({ error: "Falta ADMIN_CLAVE en Railway." });
+  const rol = rolAdmin(req);
+  if (!rol) return res.status(401).json({ error: "Clave incorrecta" });
+  res.json(verAjustes(rol));
 });
 app.post("/api/ajustes", (req, res) => {
-  if (!CLAVE_ADMIN) return res.status(503).json({ error: "Falta ADMIN_CLAVE en Railway." });
-  if (!claveOk(req, CLAVE_ADMIN)) return res.status(401).json({ error: "Clave incorrecta" });
+  if (!CLAVE_ADMIN && !CLAVE_SUPER) return res.status(503).json({ error: "Falta ADMIN_CLAVE en Railway." });
+  const rol = rolAdmin(req);
+  if (!rol) return res.status(401).json({ error: "Clave incorrecta" });
   if (demasiadosIntentos(req.ip)) return res.status(429).json({ error: "Muchos cambios seguidos. Espera unos minutos." });
-  const error = cambiarAjustes(req.body || {});
+  const error = cambiarAjustes(req.body || {}, rol);
   if (error) return res.status(400).json({ error });
-  res.json(verAjustes());
+  res.json(verAjustes(rol));
 });
 // Inventario: ver y cambiar lo que hay
 app.get("/api/cocina/inventario", (req, res) => {
