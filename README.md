@@ -51,6 +51,8 @@ Placa sencilla (ESP32 normal, una sola luz): `esp32/luz_pedidos/luz_pedidos.ino`
 - **Cerrar ya / Volver a abrir** para imprevistos, con un **mensaje para los clientes** ("Se fue la luz ⚡"): se elige uno rápido o se escribe. Por WhatsApp: `/cerrar se fue la luz` y `/abrir`.
 - Minutos de preparación, cupos, enlace de pago Bre-B, WhatsApp del bot, tiempo de domicilio, aviso de inventario y estrellas de Google.
 
+- **🧹 Empezar de cero** (solo el dueño): vacía la cola y las conversaciones, la numeración vuelve a #1 y, si se marca, las ventas quedan en $0. El historial anterior se guarda aparte en el Volume (`ventas-hasta-…jsonl`), no se pierde.
+
 Lo que se guarda aquí manda sobre `menu.js` y queda en el disco (Volume).
 
 ## 📊 Control de ventas
