@@ -63,6 +63,10 @@
   .unidad .mas-btn { margin-top:8px; background:none; border:1px dashed #555; color:#bbb; border-radius:999px; padding:7px 12px; font-weight:700; cursor:pointer; }
   .unidad .extras { margin-top:4px; }
   .unidad.bebida { border-left:4px solid #4d8dff; }
+  .agregando { position:sticky; top:108px; z-index:3; display:flex; align-items:center; gap:10px; background:#3a2412; border:1px solid #ff8a3d; color:#ffd0ad; border-radius:12px; padding:10px 12px; margin-bottom:10px; font-weight:800; }
+  .agregando span { flex:1; }
+  .agregando button { background:#2a2a2a; color:#fff; border:none; border-radius:8px; padding:8px 10px; font-weight:700; cursor:pointer; }
+  .pago.debe { background:#5a3a12; color:#ffd08a; }
   .unidad { background:#222; border-radius:12px; padding:10px 12px; margin-top:8px; }
   .unidad .fila { display:flex; align-items:center; gap:8px; font-weight:800; }
   .unidad .fila span { flex:1; }
@@ -125,6 +129,7 @@
 <main id="vCola"><div class="vacio">Cargando…</div></main>
 
 <main id="vCaja" class="oculto">
+  <div class="agregando oculto" id="agregando"><span id="agregandoTxt"></span><button type="button" id="agregandoNo">✕ Cancelar</button></div>
   <div class="prods" id="prods"></div>
   <div id="unidades"></div>
   <input id="cNombre" placeholder="Nombre del cliente (opcional)" maxlength="30">
@@ -175,8 +180,26 @@ function pestana(cual) {
   if (cual === "inv") cargarInventario();
 }
 $("tCola").onclick = () => pestana("cola");
-$("tCaja").onclick = () => pestana("caja");
+$("tCaja").onclick = () => { agregarA = null; pestana("caja"); pintarModoCaja(); };
 $("tInv").onclick = () => pestana("inv");
+
+// ➕ Agregar a un pedido que ya está en la cola (pidió costillas y luego quiere gaseosa)
+let agregarA = null; // { codigo, nombre }
+function empezarAgregar(s) {
+  agregarA = { codigo: s.codigo, nombre: s.nombre };
+  unidades = [];
+  pestana("caja");
+  pintarModoCaja();
+  window.scrollTo(0, 0);
+}
+function pintarModoCaja() {
+  const on = !!agregarA;
+  $("agregando").classList.toggle("oculto", !on);
+  if (on) $("agregandoTxt").textContent = `➕ Agregando al #${agregarA.codigo} ${agregarA.nombre}`;
+  for (const id of ["cNombre", "cNotas", "cPago"]) $(id).classList.toggle("oculto", on);
+  pintarUnidades();
+}
+$("agregandoNo").onclick = () => { agregarA = null; unidades = []; pintarModoCaja(); pestana("cola"); };
 
 // Cómo pagó en caja (para el cuadre)
 let metodoCaja = "";
@@ -215,7 +238,8 @@ function tarjeta(s, turno) {
     : s.tocaCocinar ? `🔥 ¡Cocinar ya! · llega ${s.horaLlegada}` : `⏳ Cocinar a las ${s.cocinarA} · llega ${s.horaLlegada}`;
   if (meta) der.appendChild(el("div", "meta", meta));
   const textoPago = { al_recoger: "💵 Paga al recoger", por_revisar: "💳 Pago por revisar", ok: "✅ Pagado", rechazado: "❌ Pago no llegó · cobra al recoger", pendiente: "💜 Nequi sin pantallazo" }[s.pago] || "";
-  if (textoPago) der.appendChild(el("span", "pago " + s.pago, textoPago));
+  if (s.debe) der.appendChild(el("span", "pago debe", `💵 Debe ${pesos(s.debe)} de lo agregado`));
+  else if (textoPago) der.appendChild(el("span", "pago " + s.pago, textoPago));
   if (s.comprobante && fotosAbiertas.has(s.codigo)) {
     const f = el("div", "foto"); const img = new Image(); img.src = `/api/cocina/comprobante/${s.codigo}${q}&v=${Date.now() >> 14}`; img.alt = "Pantallazo del pago"; f.appendChild(img); der.appendChild(f);
   }
@@ -244,6 +268,7 @@ function tarjeta(s, turno) {
       boton("💵 Pagó", "b-gris", () => accion(s.codigo, "cobrado_efectivo"));
       boton("📲 Pagó", "b-gris", () => accion(s.codigo, "cobrado_transferencia"));
     }
+    boton("➕ Agregar", "b-gris", () => empezarAgregar(s));
     boton("❌", "b-cancelar", () => accion(s.codigo, "cancelar", `¿Cancelar el #${s.codigo}?`));
   }
   t.appendChild(bs);
@@ -425,19 +450,24 @@ function pintarUnidades() {
   });
   const n = unidades.length;
   $("cEnviar").disabled = !n;
-  $("cEnviar").textContent = n ? `Enviar a cocina · ${n} und · ${pesos(totalCaja())}` : "Enviar a cocina";
+  $("cEnviar").textContent = agregarA
+    ? (n ? `➕ Agregar al #${agregarA.codigo} · ${pesos(totalCaja())}` : `Toca lo que quiere agregar al #${agregarA.codigo}`)
+    : n ? `Enviar a cocina · ${n} und · ${pesos(totalCaja())}` : "Enviar a cocina";
 }
 
 $("cEnviar").onclick = async () => {
   $("cEnviar").disabled = true;
   const items = unidades.map((u) => ({ id: u.id, cantidad: 1, opcion: u.opcion, adiciones: [...u.adiciones].map((id) => ({ id, cantidad: 1 })), salsas: u.salsas ? [...u.salsas] : undefined, nota: u.nota.trim() }));
-  const r = await fetch("/api/cocina/caja" + q, {
-    method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ items, nombre: $("cNombre").value.trim(), notas: $("cNotas").value.trim(), pago: metodoCaja ? "ok" : "al_recoger", metodo: metodoCaja }),
-  });
+  const r = agregarA
+    ? await fetch(`/api/cocina/${agregarA.codigo}/agregar${q}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items }) })
+    : await fetch("/api/cocina/caja" + q, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ items, nombre: $("cNombre").value.trim(), notas: $("cNotas").value.trim(), pago: metodoCaja ? "ok" : "al_recoger", metodo: metodoCaja }),
+    });
   const d = await r.json().catch(() => ({}));
   if (!r.ok) { toast(d.error || "No se pudo enviar", "#ff6b6b"); $("cEnviar").disabled = false; return; }
-  toast(`🧾 Pedido #${d.codigo} enviado a cocina`);
+  toast(agregarA ? d.mensaje : `🧾 Pedido #${d.codigo} enviado a cocina`);
+  agregarA = null; pintarModoCaja();
   unidades = []; $("cNombre").value = ""; $("cNotas").value = ""; elegirPagoCaja("");
   pintarUnidades();
   pestana("cola");
