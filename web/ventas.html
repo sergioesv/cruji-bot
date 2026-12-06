@@ -62,11 +62,21 @@
   .login input { width:100%; box-sizing:border-box; margin-top:6px; padding:11px; border-radius:10px; border:1px solid #3a3a3a; background:#111; color:#fff; font-size:1rem; }
   .login-error { color:#ff8a8a; font-weight:700; }
   .mas { background:none; border:none; color:#9fc0ff; font-weight:700; cursor:pointer; padding:8px 0 0; }
+  .cuenta { display:grid; grid-template-columns:1fr auto; gap:4px 12px; font-size:.95rem; font-variant-numeric:tabular-nums; }
+  .cuenta .r { text-align:right; white-space:nowrap; }
+  .cuenta .sub { color:var(--suave); font-size:.82rem; grid-column:1 / -1; margin:-2px 0 4px; }
+  .cuenta .tot { font-weight:900; border-top:1px solid #444; padding-top:6px; margin-top:2px; }
+  .cuenta .grande { font-size:1.35rem; }
+  .pos { color:#69db7c; } .neg { color:#ff8a8a; }
+  .gform { background:#1a1a1a; border-radius:12px; padding:10px; margin-top:8px; }
+  .gform input, .gform select { width:100%; box-sizing:border-box; margin-top:6px; padding:10px; border-radius:8px; border:1px solid #3a3a3a; background:#111; color:#fff; font-size:.95rem; color-scheme:dark; }
+  .gform .dos { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+  .borrar { background:none; border:none; color:#888; cursor:pointer; font-size:1rem; padding:0 4px; }
   .oculto { display:none !important; }
 </style>
 </head>
 <body>
-<header><h1>📊 Ventas</h1><a href="/admin" id="irAdmin">⚙️ Admin</a><a href="/cocina">🍳 Cocina</a><button id="salir" class="b b-gris oculto">🔒 Salir</button></header>
+<header><h1>📊 Ventas y gastos</h1><a href="/admin" id="irAdmin">⚙️ Admin</a><a href="/cocina">🍳 Cocina</a><button id="salir" class="b b-gris oculto">🔒 Salir</button></header>
 <main id="app"><div class="vacio">Cargando…</div></main>
 <main id="vista" class="oculto">
   <section id="secPeriodo">
@@ -75,7 +85,7 @@
       <input type="date" id="fDesde"> <span>a</span> <input type="date" id="fHasta">
       <button class="b b-gris" id="fVer">Ver</button>
     </div>
-    <p class="ayuda oculto" id="soloHoy" style="margin:0">Como administrador ves las ventas de <b>hoy</b> para el cuadre de caja. El historial completo lo ve el dueño.</p>
+    <p class="ayuda oculto" id="soloHoy" style="margin:0"></p>
   </section>
 
   <section class="heroe">
@@ -84,6 +94,22 @@
     <div class="sub" id="hSub"></div>
     <div class="comp" id="hComp"></div>
     <div class="avisos" id="avisos"></div>
+  </section>
+
+  <section>
+    <h2>💸 Gastos y ganancia</h2>
+    <div id="ganancia"></div>
+    <div id="gCats" style="margin-top:10px"></div>
+    <button class="mas" id="gAbrir">＋ Anotar un gasto o compra</button>
+    <div id="gForm" class="oculto gform">
+      <div class="dos"><input type="date" id="gFecha"><select id="gCat"></select></div>
+      <input id="gQue" placeholder="¿Qué? Ej: 3 kg de papa, recibo de la luz" maxlength="80" autocomplete="off">
+      <div class="dos"><input id="gValor" placeholder="Valor. Ej: 20000" inputmode="numeric" autocomplete="off">
+        <select id="gPago"><option value="otro">📲 Transferencia / otra plata</option><option value="caja">💵 Plata de la caja</option></select></div>
+      <div class="fechas" style="margin-top:8px"><button class="b b-verde" id="gGuardar">Guardar</button><button class="b b-gris" id="gCerrar">Cancelar</button></div>
+    </div>
+    <div id="gLista" style="margin-top:10px"></div>
+    <div class="fechas"><a class="b b-gris" id="csvGastos" style="text-decoration:none">⬇️ Gastos para Excel</a></div>
   </section>
 
   <section>
@@ -228,6 +254,11 @@ function pintar() {
     const g = d.porMetodo[k];
     if (g || k !== "sin_dato") tile(METODOS[k], pesos(g?.plata), `${g?.pedidos || 0} pedido(s)`);
   }
+  const G = d.gastos;
+  if (G.deCaja) {
+    tile("💸 Gastos pagados con la caja", "−" + pesos(G.deCaja), "anotados como 'plata de la caja'");
+    tile("🟰 Efectivo que debe haber", pesos((d.porMetodo.efectivo?.plata || 0) - G.deCaja), "efectivo cobrado − gastos de la caja");
+  }
   if (d.domicilios) tile("🛵 Cobrado en domicilios", pesos(d.domicilios), "va en el total");
   tile("❌ Cancelados", pesos(d.canceladas.plata), `${d.canceladas.pedidos} pedido(s) · no cuentan`);
 
@@ -236,6 +267,7 @@ function pintar() {
   if (!listaCanales.length) canales.appendChild(el("p", "ayuda", "Todavía no hay ventas en estas fechas."));
   for (const [k, g] of listaCanales) canales.appendChild(fila(CANALES[k] || k, g.plata, d.plata, pesos(g.plata), `${g.pedidos} pedido(s) · ${Math.round(100 * g.plata / (d.plata || 1))}%`));
 
+  pintarGastos();
   pintarProductos();
   $("secDias").classList.toggle("oculto", d.porDia.length < 2);
   if (d.porDia.length > 1) columnas($("gDias"), d.porDia, (p) => String(Number(p.fecha.slice(8))), (p) => `${fmtFecha(p.fecha)} · ${p.pedidos} pedido(s)`);
@@ -268,6 +300,69 @@ function pintar() {
   }
   $("csv").href = `/api/ventas.csv?clave=${encodeURIComponent(clave)}&desde=${d.desde}&hasta=${d.hasta}`;
 }
+
+// ---------- 💸 Gastos y ganancia ----------
+function pintarGastos() {
+  const d = datos, G = d.gastos, C = d.categoriasGasto;
+  const comida = d.plata - G.costo, ganancia = d.plata - G.total;
+  const g = $("ganancia"); g.innerHTML = "";
+  const cuenta = el("div", "cuenta");
+  const linea = (t, v, cls, sub) => { cuenta.append(el("div", cls || "", t), el("div", "r " + (cls || ""), v)); if (sub) cuenta.appendChild(el("div", "sub", sub)); };
+  const signo = (n) => (n < 0 ? "−" : "") + pesos(Math.abs(n));
+  const pct = (n) => (d.plata ? ` (${Math.round(100 * n / d.plata)}% de lo vendido)` : "");
+  linea("Ventas", pesos(d.plata));
+  linea("− Materia prima y empaques", "−" + pesos(G.costo));
+  linea("= Lo que deja la comida", signo(comida), "tot " + (comida < 0 ? "neg" : ""), "Es lo que queda después de pagar lo que se usó para hacer la comida" + pct(comida));
+  linea("− Otros gastos (arriendo, nómina, servicios…)", "−" + pesos(G.total - G.costo));
+  linea("= Ganancia", signo(ganancia), "tot grande " + (ganancia < 0 ? "neg" : "pos"), pct(ganancia).replace(/^ \(|\)$/g, ""));
+  g.appendChild(cuenta);
+  if (!G.lista.length) g.appendChild(el("p", "ayuda", "Todavía no hay gastos anotados en estas fechas. El equipo los anota en 🍳 Cocina → 💸 Gastos, o aquí abajo. Mientras no se anoten, la ganancia sale igual a las ventas."));
+  else if (d.desde !== d.hasta) g.appendChild(el("p", "ayuda", "Ojo: si el arriendo o la nómina se pagan una vez al mes, mira la ganancia del mes completo, no de un solo día."));
+
+  const cats = $("gCats"); cats.innerHTML = "";
+  const lista = Object.entries(G.porCat).sort((a, b) => b[1].total - a[1].total);
+  for (const [k, v] of lista) cats.appendChild(fila(`${C[k].emoji} ${C[k].nombre}`, v.total, G.total, pesos(v.total), `${v.cuantos} · ${Math.round(100 * v.total / (G.total || 1))}%`));
+
+  const gl = $("gLista"); gl.innerHTML = "";
+  if (G.lista.length) {
+    const t = el("table"); t.innerHTML = "<thead><tr><th>Fecha</th><th>Qué</th><th class='num'>Valor</th><th></th></tr></thead>";
+    const tb = el("tbody");
+    for (const x of G.lista) {
+      const tr = el("tr");
+      tr.appendChild(el("td", null, new Date(x.fecha + "T17:00:00Z").toLocaleDateString("es-CO", { day: "numeric", month: "short", timeZone: "America/Bogota" })));
+      const c = el("td", null, x.que); c.appendChild(el("div", "det", `${C[x.cat].emoji} ${C[x.cat].nombre} · ${x.pago === "caja" ? "💵 de la caja" : "📲 otra plata"} · anotó ${x.quien === "equipo" ? "el equipo" : x.quien === "super" ? "el dueño" : "el admin"}`)); tr.appendChild(c);
+      tr.appendChild(el("td", "num", pesos(x.valor)));
+      const td = el("td"), b = el("button", "borrar", "🗑"); b.title = "Borrar";
+      b.onclick = async () => {
+        if (!confirm(`¿Borrar "${x.que}" por ${pesos(x.valor)}?`)) return;
+        const r = await fetch(`/api/gastos/${x.id}/borrar?clave=${encodeURIComponent(clave)}`, { method: "POST" });
+        if (r.ok) cargar(); else alert((await r.json().catch(() => ({}))).error || "No se pudo borrar");
+      };
+      td.appendChild(b); tr.appendChild(td); tb.appendChild(tr);
+    }
+    t.appendChild(tb); gl.appendChild(t);
+  }
+  $("csvGastos").href = `/api/gastos.csv?clave=${encodeURIComponent(clave)}&desde=${d.desde}&hasta=${d.hasta}`;
+  const sel = $("gCat");
+  if (!sel.options.length) {
+    sel.appendChild(new Option("Tipo de gasto…", ""));
+    for (const [k, v] of Object.entries(C)) sel.appendChild(new Option(`${v.emoji} ${v.nombre}`, k));
+  }
+}
+$("gCat").onchange = () => { const v = datos.categoriasGasto[$("gCat").value]; $("gQue").placeholder = v ? "Ej: " + v.ejemplos : "¿Qué?"; };
+$("gAbrir").onclick = () => { $("gForm").classList.remove("oculto"); $("gAbrir").classList.add("oculto"); $("gFecha").value = datos.hasta < datos.hoy ? datos.hasta : datos.hoy; $("gFecha").max = datos.hoy; $("gCat").focus(); };
+$("gCerrar").onclick = () => { $("gForm").classList.add("oculto"); $("gAbrir").classList.remove("oculto"); };
+$("gValor").oninput = () => { const n = $("gValor").value.replace(/[^\d]/g, ""); $("gValor").value = n ? Number(n).toLocaleString("es-CO") : ""; };
+$("gGuardar").onclick = async () => {
+  const cuerpo = { fecha: $("gFecha").value, cat: $("gCat").value, que: $("gQue").value, valor: $("gValor").value.replace(/[^\d]/g, ""), pago: $("gPago").value };
+  if (!cuerpo.cat) return alert("Elige el tipo de gasto.");
+  const r = await fetch(`/api/gastos?clave=${encodeURIComponent(clave)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(cuerpo) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) return alert(d.error || "No se pudo guardar");
+  $("gQue").value = ""; $("gValor").value = "";
+  $("gCerrar").onclick();
+  cargar();
+};
 
 function pintarProductos() {
   const cont = $("productos"); cont.innerHTML = "";

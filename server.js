@@ -3964,6 +3964,88 @@ function csvVentas(desde, hasta) {
   return "﻿" + filas.join("\n"); // el BOM hace que Excel lea bien las tildes
 }
 
+// ======================= GASTOS Y COMPRAS =======================
+// Lo que sale: compras de materia prima, aseo, servicios, arriendo, nómina… Se guarda en gastos.json.
+// "costo" = lo que se gasta para hacer la comida (materia prima y empaques): sirve para ver lo que deja cada venta.
+const CATEGORIAS_GASTO = {
+  materia_prima: { nombre: "Materia prima", emoji: "🥔", costo: true, ejemplos: "papas, salchichas, carnes, pollo, queso, salsas, aceite, gaseosas para vender" },
+  empaques: { nombre: "Empaques", emoji: "🥡", costo: true, ejemplos: "cajas, bolsas, servilletas, tenedores, vasos" },
+  aseo: { nombre: "Aseo", emoji: "🧽", ejemplos: "jabón, desengrasante, bolsas de basura, guantes" },
+  servicios: { nombre: "Servicios", emoji: "💡", ejemplos: "luz, agua, gas, internet, celular" },
+  arriendo: { nombre: "Arriendo", emoji: "🏠", ejemplos: "arriendo del local" },
+  nomina: { nombre: "Nómina", emoji: "👥", ejemplos: "pagos al equipo" },
+  mantenimiento: { nombre: "Mantenimiento", emoji: "🛠️", ejemplos: "arreglos, equipos, utensilios" },
+  otros: { nombre: "Otros", emoji: "📦", ejemplos: "lo que no encaje en otra" },
+};
+const ARCHIVO_GASTOS = path.join(CARPETA_DATOS, "gastos.json");
+let gastos = []; // { id, ts, fecha, cat, que, valor, pago: "caja" | "otro", quien }
+function cargarGastos() {
+  try {
+    if (!fs.existsSync(ARCHIVO_GASTOS)) return;
+    const d = JSON.parse(fs.readFileSync(ARCHIVO_GASTOS, "utf8"));
+    gastos = Array.isArray(d) ? d.filter((g) => g && g.id && CATEGORIAS_GASTO[g.cat]) : [];
+  } catch (e) {
+    console.error("No pude leer los gastos:", e.message);
+  }
+}
+function guardarGastos() {
+  try {
+    fs.mkdirSync(CARPETA_DATOS, { recursive: true });
+    const tmp = ARCHIVO_GASTOS + ".tmp";
+    fs.writeFileSync(tmp, JSON.stringify(gastos));
+    fs.renameSync(tmp, ARCHIVO_GASTOS);
+  } catch (e) {
+    console.error("No pude guardar los gastos:", e.message);
+  }
+}
+// Revisa lo que llega y lo anota. quien: "equipo" | "admin" | "super". El equipo solo anota con fecha de hoy.
+function anotarGasto(b, quien) {
+  const cat = String(b?.cat || "");
+  if (!CATEGORIAS_GASTO[cat]) return { error: "Elige la categoría." };
+  const que = cortar(String(b?.que || "").replace(/\s+/g, " ").trim(), 80);
+  if (que.length < 2) return { error: "Escribe qué compraste o pagaste." };
+  const valor = Math.round(Number(String(b?.valor ?? "").replace(/[^\d]/g, "")));
+  if (!valor || valor < 100) return { error: "Escribe el valor (ej. 20000)." };
+  if (valor > 100000000) return { error: "Ese valor es muy alto, revísalo." };
+  const hoy = fechaBogota(ahora());
+  let fecha = hoy;
+  if (quien !== "equipo" && /^\d{4}-\d{2}-\d{2}$/.test(String(b?.fecha || ""))) fecha = String(b.fecha);
+  if (fecha > hoy) return { error: "La fecha no puede ser en el futuro." };
+  const g = { id: crypto.randomBytes(6).toString("hex"), ts: ahora(), fecha, cat, que, valor, pago: b?.pago === "caja" ? "caja" : "otro", quien };
+  gastos.push(g);
+  guardarGastos();
+  return { ok: true, gasto: g };
+}
+function borrarGasto(id, quien) {
+  const i = gastos.findIndex((g) => g.id === id);
+  if (i < 0) return { error: "Ese gasto ya no existe." };
+  // El equipo solo borra lo que anotó hoy (por si se equivocó); el admin y el dueño, cualquiera
+  if (quien === "equipo" && (gastos[i].quien !== "equipo" || gastos[i].fecha !== fechaBogota(ahora()))) return { error: "🔒 Ese gasto solo lo puede borrar el administrador." };
+  gastos.splice(i, 1);
+  guardarGastos();
+  return { ok: true };
+}
+function resumenGastos(desde, hasta) {
+  const lista = gastos.filter((g) => g.fecha >= desde && g.fecha <= hasta).sort((a, b) => (a.fecha === b.fecha ? b.ts - a.ts : a.fecha < b.fecha ? 1 : -1));
+  const porCat = {};
+  for (const g of lista) { (porCat[g.cat] ||= { total: 0, cuantos: 0 }); porCat[g.cat].total += g.valor; porCat[g.cat].cuantos++; }
+  const suma = (l) => l.reduce((t, g) => t + g.valor, 0);
+  return {
+    total: suma(lista),
+    costo: suma(lista.filter((g) => CATEGORIAS_GASTO[g.cat].costo)),
+    deCaja: suma(lista.filter((g) => g.pago === "caja")),
+    porCat,
+    lista,
+  };
+}
+function csvGastos(desde, hasta) {
+  const q = (t) => `"${String(t).replace(/"/g, '""')}"`;
+  const filas = [["fecha", "categoria", "que", "valor", "pagado_con", "anotado_por"].join(",")];
+  for (const g of resumenGastos(desde, hasta).lista.slice().reverse())
+    filas.push([g.fecha, q(CATEGORIAS_GASTO[g.cat].nombre), q(g.que), g.valor, g.pago === "caja" ? "plata de la caja" : "otra plata / transferencia", g.quien].join(","));
+  return "﻿" + filas.join("\n");
+}
+
 function cargarEstado() {
   let d;
   try {
@@ -4005,6 +4087,7 @@ function cargarEstado() {
 
 cargarEstado();
 cargarVentas();
+cargarGastos();
 aplicarAjustes();
 recalcularOpciones();
 const relojGuardado = setInterval(guardarEstado, 5 * 1000);
@@ -4148,7 +4231,37 @@ app.get("/api/ventas", (req, res) => {
   const rol = rolAdmin(req);
   if (!rol) return res.status(401).json({ error: "Clave incorrecta" });
   const { desde, hasta } = rangoVentas(req);
-  res.json({ rol, hoy: fechaBogota(ahora()), ...resumenVentas(desde, hasta) });
+  res.json({ rol, hoy: fechaBogota(ahora()), ...resumenVentas(desde, hasta), gastos: resumenGastos(desde, hasta), categoriasGasto: CATEGORIAS_GASTO });
+});
+app.get("/api/gastos.csv", (req, res) => {
+  const rol = rolAdmin(req);
+  if (!rol) return res.status(401).send("Clave incorrecta");
+  const { desde, hasta } = rangoVentas(req);
+  res.setHeader("Content-Type", "text/csv; charset=utf-8");
+  res.setHeader("Content-Disposition", `attachment; filename="gastos-papayan-${desde}${hasta !== desde ? "-a-" + hasta : ""}.csv"`);
+  res.send(csvGastos(desde, hasta));
+});
+// 💸 Gastos: el equipo (clave de cocina) anota los de hoy; el admin y el dueño anotan con cualquier fecha y borran
+const quienGasta = (req) => rolAdmin(req) || (claveOk(req, CLAVE_COCINA_WEB) ? "equipo" : "");
+app.get("/api/gastos", (req, res) => {
+  const quien = quienGasta(req);
+  if (!quien) return res.status(401).json({ error: "Clave incorrecta" });
+  const hoy = fechaBogota(ahora());
+  res.json({ hoy, quien, categorias: CATEGORIAS_GASTO, ...resumenGastos(hoy, hoy) });
+});
+app.post("/api/gastos", (req, res) => {
+  const quien = quienGasta(req);
+  if (!quien) return res.status(401).json({ error: "Clave incorrecta" });
+  const r = anotarGasto(req.body, quien);
+  if (r.error) return res.status(400).json({ error: r.error });
+  res.json(r);
+});
+app.post("/api/gastos/:id/borrar", (req, res) => {
+  const quien = quienGasta(req);
+  if (!quien) return res.status(401).json({ error: "Clave incorrecta" });
+  const r = borrarGasto(String(req.params.id), quien);
+  if (r.error) return res.status(400).json({ error: r.error });
+  res.json(r);
 });
 app.get("/api/ventas.csv", (req, res) => {
   const rol = rolAdmin(req);

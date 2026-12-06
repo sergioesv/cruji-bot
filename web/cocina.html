@@ -119,6 +119,13 @@
   .login .ver { display:flex; gap:8px; align-items:center; justify-content:center; margin:10px 0; color:#aaa; }
   .login .ver input { width:auto; margin:0; }
   .login-error { color:#ff8a8a !important; font-weight:700; }
+  .cats { display:grid; grid-template-columns:repeat(auto-fill,minmax(130px,1fr)); gap:6px; }
+  .cats button { padding:12px 6px; border-radius:12px; border:1px solid #3a3a3a; background:#222; color:#ddd; font-size:.95rem; font-weight:700; cursor:pointer; }
+  .cats button.sel { background:#3a2412; border-color:#ff8a3d; color:#ffd0ad; }
+  .gasto { display:flex; align-items:center; gap:10px; background:#222; border-radius:12px; padding:10px 12px; margin-bottom:6px; }
+  .gasto .q { flex:1; } .gasto .q small { display:block; color:#999; font-size:.8rem; }
+  .gasto .v { font-weight:900; white-space:nowrap; }
+  .gasto button { background:transparent; border:none; color:#888; font-size:1.1rem; cursor:pointer; padding:6px; }
   .oculto { display:none !important; }
 </style>
 </head>
@@ -134,7 +141,7 @@
   <button id="visto">💡 Ya lo vi</button>
   <a href="/admin" title="Ajustes (clave de administrador)" style="text-decoration:none;font-size:1.4rem">⚙️</a>
 </header>
-<nav><button id="tCola" class="sel">🍳 Cola</button><button id="tCaja">➕ Caja</button><button id="tInv">📦 Inventario</button></nav>
+<nav><button id="tCola" class="sel">🍳 Cola</button><button id="tCaja">➕ Caja</button><button id="tInv">📦 Inventario</button><button id="tGas">💸 Gastos</button></nav>
 
 <main id="vCola"><div class="vacio">Cargando…</div></main>
 
@@ -157,6 +164,20 @@
 <main id="vInv" class="oculto">
   <p class="ayuda">Escribe lo que <b>hay</b>. Cada venta descuenta sola y, cuando algo llega a 0, deja de ofrecerse en la página, la caja y el WhatsApp. Lo que no quieras contar (ej. papas), déjalo vacío y solo márcalo <b>Hay / Se acabó</b>.</p>
   <div id="inv"><div class="vacio">Cargando…</div></div>
+</main>
+<main id="vGas" class="oculto">
+  <p class="ayuda">Anota aquí cada compra o pago. Si la plata salió <b>de la caja</b>, márcalo para que el cuadre dé bien.</p>
+  <div class="cats" id="gCats"></div>
+  <p class="ayuda" id="gEjemplos" style="margin-top:6px"></p>
+  <input id="gQue" placeholder="¿Qué compraste? Ej: 3 kg de papa" maxlength="80" autocomplete="off">
+  <input id="gValor" placeholder="Valor. Ej: 20000" inputmode="numeric" autocomplete="off">
+  <div class="pagos-caja" id="gPago" style="margin-top:10px">
+    <button type="button" data-p="caja" class="sel">💵 Plata de la caja</button>
+    <button type="button" data-p="otro">📲 Transferencia / otra plata</button>
+  </div>
+  <button class="enviar" id="gGuardar">Guardar gasto</button>
+  <div class="titulo-seccion" id="gTitulo">Gastos de hoy</div>
+  <div id="gLista"><div class="vacio">Cargando…</div></div>
 </main>
 <div id="toast"></div>
 
@@ -184,15 +205,80 @@ function pitar(veces = 2, frec = 880) {
 
 // ---------- Pestañas ----------
 function pestana(cual) {
-  for (const [t, v, n] of [["tCola", "vCola", "cola"], ["tCaja", "vCaja", "caja"], ["tInv", "vInv", "inv"]]) {
+  for (const [t, v, n] of [["tCola", "vCola", "cola"], ["tCaja", "vCaja", "caja"], ["tInv", "vInv", "inv"], ["tGas", "vGas", "gas"]]) {
     $(t).classList.toggle("sel", cual === n); $(v).classList.toggle("oculto", cual !== n);
   }
   if (cual === "caja") cargarMenu(); // se recarga: pudo cambiar lo que hay
   if (cual === "inv") cargarInventario();
+  if (cual === "gas") cargarGastos();
 }
 $("tCola").onclick = () => pestana("cola");
 $("tCaja").onclick = () => { agregarA = null; pestana("caja"); pintarModoCaja(); };
 $("tInv").onclick = () => pestana("inv");
+$("tGas").onclick = () => pestana("gas");
+
+// ---------- 💸 Gastos y compras ----------
+let gCat = "", gPago = "caja", gCategorias = {};
+async function cargarGastos() {
+  try {
+    const r = await fetch("/api/gastos" + q);
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error);
+    gCategorias = d.categorias;
+    pintarCats();
+    pintarGastos(d);
+  } catch (e) { $("gLista").innerHTML = '<div class="vacio">No se pudieron cargar los gastos. Revisa el internet.</div>'; }
+}
+function pintarCats() {
+  const c = $("gCats"); c.innerHTML = "";
+  for (const [k, v] of Object.entries(gCategorias)) {
+    const b = el("button", k === gCat ? "sel" : "", v.emoji + " " + v.nombre); b.type = "button";
+    b.onclick = () => { gCat = k; pintarCats(); $("gQue").focus(); };
+    c.appendChild(b);
+  }
+  $("gEjemplos").textContent = gCat ? "Ej: " + gCategorias[gCat].ejemplos : "1. Elige qué tipo de gasto es:";
+}
+function pintarGastos(d) {
+  $("gTitulo").textContent = "Gastos de hoy · " + pesos(d.total) + (d.deCaja ? " (" + pesos(d.deCaja) + " salieron de la caja)" : "");
+  const l = $("gLista"); l.innerHTML = "";
+  if (!d.lista.length) { l.innerHTML = '<div class="vacio">Hoy no se ha anotado ningún gasto.</div>'; return; }
+  for (const g of d.lista) {
+    const c = gCategorias[g.cat] || { emoji: "", nombre: g.cat };
+    const f = el("div", "gasto"), qd = el("div", "q", g.que);
+    qd.appendChild(el("small", null, c.emoji + " " + c.nombre + " · " + (g.pago === "caja" ? "💵 de la caja" : "📲 otra plata") + " · " + new Date(g.ts).toLocaleTimeString("es-CO", { hour: "numeric", minute: "2-digit", timeZone: "America/Bogota" })));
+    f.append(qd, el("div", "v", pesos(g.valor)));
+    if (g.quien === "equipo") {
+      const x = el("button", null, "🗑"); x.title = "Borrar (si te equivocaste)";
+      x.onclick = async () => {
+        if (!confirm("¿Borrar \"" + g.que + "\" por " + pesos(g.valor) + "?")) return;
+        const r = await fetch("/api/gastos/" + g.id + "/borrar" + q, { method: "POST" }).catch(() => null);
+        const d2 = r ? await r.json().catch(() => ({})) : {};
+        if (!r || !r.ok) return toast(d2.error || "No se pudo borrar. Revisa el internet.", "#ff6b6b");
+        toast("🗑 Borrado"); cargarGastos();
+      };
+      f.appendChild(x);
+    }
+    l.appendChild(f);
+  }
+}
+for (const b of $("gPago").children) b.onclick = () => { gPago = b.dataset.p; for (const x of $("gPago").children) x.classList.toggle("sel", x === b); };
+$("gValor").oninput = () => { const n = $("gValor").value.replace(/[^\d]/g, ""); $("gValor").value = n ? Number(n).toLocaleString("es-CO") : ""; };
+$("gGuardar").onclick = async () => {
+  if (!gCat) { toast("Elige qué tipo de gasto es (arriba)", "#ff6b6b"); $("gCats").scrollIntoView({ behavior: "smooth", block: "center" }); return; }
+  if ($("gQue").value.trim().length < 2) { toast("Escribe qué compraste", "#ff6b6b"); $("gQue").focus(); return; }
+  const valor = Number($("gValor").value.replace(/[^\d]/g, ""));
+  if (!valor) { toast("Escribe el valor", "#ff6b6b"); $("gValor").focus(); return; }
+  $("gGuardar").disabled = true;
+  try {
+    const r = await fetch("/api/gastos" + q, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ cat: gCat, que: $("gQue").value, valor, pago: gPago }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || "No se pudo guardar");
+    toast("✅ Gasto anotado: " + pesos(valor));
+    $("gQue").value = ""; $("gValor").value = "";
+    cargarGastos();
+  } catch (e) { toast(e.message === "Failed to fetch" ? "Sin internet: no se guardó" : e.message, "#ff6b6b"); }
+  $("gGuardar").disabled = false;
+};
 
 // ➕ Agregar a un pedido que ya está en la cola (pidió costillas y luego quiere gaseosa)
 let agregarA = null; // { codigo, nombre, lineas, conservar }

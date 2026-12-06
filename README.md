@@ -86,3 +86,11 @@ Para activar el pago anticipado pega tu enlace en `menu.js` → `enlacePago` (o 
 - `/entregado 7` · `/cancelar 7` → también sirven con separados
 - `/visto` → apaga el parpadeo de la luz
 - `/pedidos` → ahora también muestra los separados
+
+## 💸 Gastos y compras
+
+- **Equipo** (🍳 /cocina → 💸 Gastos): elige el tipo, escribe qué (ej. *3 kg de papa*) y el valor, y si la plata salió **de la caja**. Solo puede borrar lo que anotó hoy.
+- **Admin y dueño** (📊 /ventas → Gastos y ganancia): anotan con cualquier fecha (arriendo, nómina, recibos), borran y descargan el Excel de gastos.
+- Tipos: 🥔 Materia prima · 🥡 Empaques · 🧽 Aseo · 💡 Servicios · 🏠 Arriendo · 👥 Nómina · 🛠️ Mantenimiento · 📦 Otros.
+- /ventas muestra: **Ventas − (materia prima + empaques) = lo que deja la comida**, y **− lo demás = ganancia**. En el cuadre: *efectivo que debe haber* = efectivo cobrado − gastos pagados con la caja.
+- Se guardan en `gastos.json` (en el volumen). "Empezar de cero" no los borra.
