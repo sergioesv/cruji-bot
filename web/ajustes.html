@@ -56,6 +56,10 @@
   <section>
     <div class="estado"><span class="punto" id="puntoEstado"></span><b id="textoEstado"></b><button class="b" id="bCerrar"></button></div>
     <p class="ayuda" id="ayudaEstado" style="margin-top:8px"></p>
+    <div id="cajaExtra" class="oculto" style="margin-top:10px">
+      <b id="tituloExtra">¿Vas a atender fuera del horario? Abre por:</b>
+      <div id="horasExtra" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px"></div>
+    </div>
     <div id="cajaMotivo" class="oculto" style="margin-top:10px">
       <label for="motivoCierre"><b>¿Qué les decimos a los clientes?</b></label>
       <div id="motivosRapidos" style="display:flex;flex-wrap:wrap;gap:6px;margin:8px 0"></div>
@@ -191,7 +195,14 @@ function pintarDias() {
 function pintarEstado() {
   const abierto = datos.abiertoAhora;
   $("puntoEstado").className = "punto " + (abierto ? "si" : "no");
-  $("textoEstado").textContent = datos.cerradoManual ? "🔒 Cerrado a mano" : abierto ? "Abierto ahora" : "Cerrado ahora (fuera del horario)";
+  const hasta = datos.abiertoHasta ? new Date(datos.abiertoHasta).toLocaleTimeString("es-CO", { timeZone: "America/Bogota", hour: "numeric", minute: "2-digit" }) : "";
+  $("textoEstado").textContent = datos.cerradoManual ? "🔒 Cerrado a mano" : hasta ? "Abierto extra hasta las " + hasta : abierto ? "Abierto ahora" : "Cerrado ahora (fuera del horario)";
+  // Fuera del horario: botones para abrir unas horas (o alargar / quitar el tiempo extra)
+  const fuera = !datos.cerradoManual && !datos.dentroDeHorario;
+  $("cajaExtra").classList.toggle("oculto", !fuera);
+  $("tituloExtra").textContent = hasta ? "¿Necesitas más tiempo? Cuenta desde ahora:" : "¿Vas a atender fuera del horario? Abre por:";
+  $("horasExtra").innerHTML = [1, 2, 3, 4, 6].map((h) => '<button type="button" class="chip" data-h="' + h + '">🔓 ' + h + (h === 1 ? " hora" : " horas") + "</button>").join("");
+  for (const b of $("horasExtra").children) b.onclick = async () => { if (await enviar({ abrirHoras: Number(b.dataset.h) })) toast("🔓 Abierto por " + b.textContent.slice(3)); };
   $("bCerrar").textContent = datos.cerradoManual ? "🔓 Volver a abrir" : "🔒 Cerrar ya";
   $("bCerrar").className = "b " + (datos.cerradoManual ? "b-verde" : "b-rojo");
   $("ayudaEstado").textContent = datos.cerradoManual
@@ -260,7 +271,7 @@ $("copiarLunes").onclick = () => {
 };
 $("bCerrar").onclick = async () => {
   if (datos.cerradoManual) {
-    if (await enviar({ cerradoManual: false })) toast("🔓 Abierto de nuevo");
+    if (await enviar({ cerradoManual: false })) toast(datos.abiertoAhora ? "🔓 Abierto de nuevo" : "🔓 Quitado el cierre. Estás fuera del horario: usa los botones de abajo para abrir");
     return;
   }
   abriendoMotivo = true; $("motivoCierre").value = ""; pintarEstado(); $("motivoCierre").focus();

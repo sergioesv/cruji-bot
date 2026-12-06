@@ -534,6 +534,7 @@ let HORARIO = horarioDeMenu();
 let cerradoManual = false;
 // Lo que se les dice a los clientes cuando se cierra a mano ("Se fue la luz"). Lo escribe el equipo.
 let motivoCierre = "";
+let abiertoHasta = 0; // abierto a mano fuera del horario hasta esta hora (ms); 0 = no
 const limpiarMotivo = (t) => String(t || "").replace(/\s+/g, " ").trim().slice(0, 200);
 
 function diaBogota() {
@@ -561,7 +562,8 @@ function dentroDeHorario() {
   return Boolean(pasaMedianoche(ayer) && m < ayer.cierra); // la noche de ayer sigue abierta
 }
 const siempreAbierto = () => HORARIO.every((h) => h?.todoElDia);
-const abierto = () => !cerradoManual && dentroDeHorario();
+const abiertoExtra = () => !dentroDeHorario() && ahora() < abiertoHasta;
+const abierto = () => !cerradoManual && (dentroDeHorario() || ahora() < abiertoHasta);
 function fmtHora(min) {
   const h = Math.floor(min / 60) % 24;
   const m = min % 60;
@@ -2687,13 +2689,17 @@ async function comandoEquipo(a, texto, responder = null) {
       console.log(`Memoria borrada desde ${a}: ${cuantos} conversación(es)`);
       return responderA(`🧹 Memoria borrada: ${cuantos} conversación(es). El bot arranca de cero y el próximo pedido será el #1.`);
     }
-    case "abrir":
+    case "abrir": {
       cerradoManual = false;
       motivoCierre = "";
+      const horas = Math.min(12, Math.max(1, Number(String(arg).match(/\d+/)?.[0]) || 3));
+      if (!dentroDeHorario()) abiertoHasta = ahora() + horas * 3600e3;
       guardarEstado();
-      return responderA(`✅ Abierto: el bot está tomando pedidos.${dentroDeHorario() ? "" : "\n(Ojo: estás fuera del horario de menu.js, así que el bot seguirá diciendo que está cerrado.)"}`);
+      return responderA(dentroDeHorario() ? "✅ Abierto: el bot está tomando pedidos." : `✅ Abierto fuera del horario por ${horas} h (hasta las ${fmtHora(minutosBogota() + horas * 60)}). Para más tiempo: /abrir 5 · Para cerrar: /cerrar`);
+    }
     case "cerrar":
       cerradoManual = true;
+      abiertoHasta = 0;
       motivoCierre = limpiarMotivo(arg);
       guardarEstado();
       return responderA(`🔒 Cerrado. Los clientes nuevos verán:\n"${mensajeCerrado()}"\nLos pedidos en curso siguen normales. Para reabrir: /abrir${motivoCierre ? "" : "\n(Tip: /cerrar se fue la luz → les dice el motivo)"}`);
@@ -3666,6 +3672,8 @@ function verAjustes(rol = "admin") {
     abiertoAhora: abierto(),
     cerradoManual,
     motivoCierre,
+    dentroDeHorario: dentroDeHorario(),
+    abiertoHasta: abiertoExtra() ? abiertoHasta : 0,
     mensajeCerrado: abierto() ? "" : mensajeCerrado(),
   };
 }
@@ -3745,6 +3753,14 @@ function cambiarAjustes(b, rol = "admin") {
   if (b.cerradoManual !== undefined) {
     cerradoManual = Boolean(b.cerradoManual);
     if (!cerradoManual) motivoCierre = "";
+    else abiertoHasta = 0;
+  }
+  // Abrir fuera del horario por unas horas (0 = quitar el tiempo extra)
+  if (b.abrirHoras !== undefined) {
+    const h = Number(b.abrirHoras);
+    if (!Number.isFinite(h) || h < 0 || h > 12) return "Las horas extra deben ser entre 0 y 12.";
+    abiertoHasta = h ? ahora() + h * 3600e3 : 0;
+    if (h) { cerradoManual = false; motivoCierre = ""; }
   }
   if (b.motivoCierre !== undefined && cerradoManual) motivoCierre = limpiarMotivo(b.motivoCierre);
   ajustes = nuevo;
@@ -3779,6 +3795,7 @@ function guardarEstado() {
       ajustes,
       cerradoManual,
       motivoCierre,
+      abiertoHasta,
       agotadosAuto: [...agotadosAuto],
       sabores,
       inventario,
@@ -3972,6 +3989,7 @@ function cargarEstado() {
   if (d.ajustes && typeof d.ajustes === "object") ajustes = d.ajustes;
   cerradoManual = Boolean(d.cerradoManual);
   motivoCierre = cerradoManual ? limpiarMotivo(d.motivoCierre) : "";
+  abiertoHasta = Number(d.abiertoHasta) || 0;
   for (const id of d.agotadosAuto || []) if (PRODUCTOS[id]) agotadosAuto.add(id);
   for (const [id, lista] of Object.entries(d.sabores || {})) if (PRODUCTOS[id] && Array.isArray(lista)) sabores[id] = lista.map(String);
   for (const [k, n] of Object.entries(d.inventario || {})) if (PRODUCTOS[k.split("|")[0]] && Number.isFinite(Number(n))) inventario[k] = Number(n);
