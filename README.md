@@ -59,8 +59,7 @@ Lo que se guarda aquí manda sobre `menu.js` y queda en el disco (Volume).
 
 **papayanpopayan.com/ventas** (también desde el botón 📊 de /admin). Pide la clave cada vez, como /admin.
 
-- **👑 Dueño:** hoy, ayer, 7 días, este mes, mes pasado o las fechas que quiera, y **⬇️ Descargar para Excel**.
-- **⚙️ Administrador:** solo **hoy**, para el cuadre de caja.
+- **👑 Dueño y ⚙️ administrador:** hoy, ayer, 7 días, este mes, mes pasado o las fechas que quiera, y **⬇️ Descargar para Excel**.
 - Total vendido, pedidos, promedio por pedido y comparación con el periodo anterior (si es hoy, contra ayer a la misma hora).
 - **Cuadre de caja:** efectivo, transferencia, por cobrar y cancelados (los cancelados no suman).
 - Por canal (página, caja, WhatsApp, domicilio), **lo más vendido** (con sabores y adiciones), ventas por día y **horas pico**.
