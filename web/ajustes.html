@@ -46,6 +46,18 @@
   .login-titulo { font-size:1.3rem; font-weight:900; margin-bottom:6px; }
   .login .interruptor { justify-content:center; }
   .login-error { color:#ff8a8a; font-weight:700; }
+  .pcat { color:#888; font-size:.8rem; text-transform:uppercase; letter-spacing:.06em; margin:14px 2px 6px; }
+  .prod { display:flex; align-items:center; gap:10px; padding:9px 2px; border-top:1px solid #2e2e2e; cursor:pointer; }
+  .prod .n { flex:1; font-weight:700; } .prod .n small { display:block; color:#9a9a9a; font-weight:400; font-size:.8rem; }
+  .prod .pr { font-weight:900; white-space:nowrap; }
+  .prod.apagado .n, .prod.apagado .pr { color:#777; text-decoration:line-through; }
+  .etq { font-size:.72rem; font-weight:800; padding:2px 8px; border-radius:999px; background:#4a3412; color:#ffcf8a; margin-left:6px; text-decoration:none; display:inline-block; }
+  .etq.gris { background:#333; color:#bbb; }
+  .pform { background:#1a1a1a; border:1px solid #ff8a3d; border-radius:12px; padding:12px; margin-top:10px; }
+  .pform select, .pform input[type=text] { width:100%; box-sizing:border-box; margin-top:6px; padding:11px; border-radius:10px; border:1px solid #3a3a3a; background:#111; color:#fff; font-size:1rem; }
+  .opciones2 { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:6px; }
+  .opciones2 button { padding:11px 6px; border-radius:10px; border:1px solid #444; background:#111; color:#ddd; font-weight:700; cursor:pointer; font-size:.9rem; }
+  .opciones2 button.sel { background:#3a2412; border-color:#ff8a3d; color:#ffd0ad; }
   .oculto { display:none !important; }
 </style>
 </head>
@@ -70,6 +82,14 @@
         <button class="b b-gris" id="cancelarCierre">Cancelar</button>
       </div>
     </div>
+  </section>
+
+  <section id="secProductos">
+    <h2>🍟 Productos y precios</h2>
+    <p class="ayuda">Agrega productos nuevos, cambia precios o quita lo que ya no venden. Se guarda al instante y sale en la caja, la página y el bot. <b>Solo caja</b> = se vende en el mostrador pero no sale en la página ni en el WhatsApp (ej. el café de la mañana).</p>
+    <button class="b b-verde" id="pNuevo">＋ Agregar producto</button>
+    <div id="pForm" class="pform oculto"></div>
+    <div id="pLista" style="margin-top:10px"><div class="vacio">Cargando…</div></div>
   </section>
 
   <section>
@@ -233,6 +253,103 @@ $("motivosRapidos").innerHTML = MOTIVOS.map((m) => '<button type="button" class=
 for (const b of $("motivosRapidos").children) b.onclick = () => { $("motivoCierre").value = b.textContent; vistaMotivo(); $("motivoCierre").focus(); };
 $("motivoCierre").oninput = vistaMotivo;
 
+// ---------- 🍟 Productos ----------
+let prods = [], cats = [], editando = null; // editando: objeto del formulario
+const pesos = (n) => "$" + Math.round(n || 0).toLocaleString("es-CO");
+async function cargarProductos() {
+  const r = await fetch("/api/productos?clave=" + encodeURIComponent(clave));
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) { $("pLista").innerHTML = '<div class="vacio">No se pudieron cargar los productos.</div>'; return; }
+  prods = d.productos; cats = d.categorias; pintarProductos();
+}
+function pintarProductos() {
+  const cont = $("pLista"); cont.innerHTML = "";
+  const grupos = {};
+  for (const p of prods) (grupos[p.oculto ? "🙈 Ya no se venden" : p.categoria || "Otros"] ||= []).push(p);
+  const orden = Object.keys(grupos).sort((a, b) => (a.startsWith("🙈") ? 1 : b.startsWith("🙈") ? -1 : 0));
+  for (const g of orden) {
+    cont.appendChild(el("div", "pcat", g));
+    for (const p of grupos[g]) {
+      const f = el("div", "prod" + (p.oculto ? " apagado" : "")), n = el("div", "n", p.nombre);
+      if (p.soloCaja) n.appendChild(el("span", "etq", "🧾 Solo caja"));
+      if (p.tipo === "adicion") n.appendChild(el("span", "etq gris", "adición"));
+      const det = [p.sabores.length ? p.sabores.join(", ") : "", p.descripcion].filter(Boolean).join(" · ");
+      if (det) n.appendChild(el("small", null, det));
+      f.append(n, el("div", "pr", pesos(p.precio)), el("span", null, "✏️"));
+      f.onclick = () => abrirForm(p);
+      cont.appendChild(f);
+    }
+  }
+}
+function abrirForm(p) {
+  editando = p ? { ...p } : { nombre: "", precio: "", tipo: "comida", categoria: cats[0] || "", sabores: "", soloCaja: false, oculto: false, llevaSalsas: true, conAdiciones: false, descripcion: "", nuevoForm: true };
+  const f = $("pForm"); f.innerHTML = ""; f.classList.remove("oculto");
+  const E = editando, esNuevo = !!E.nuevoForm, libre = esNuevo || E.nuevo; // solo los creados aquí cambian de tipo/categoría
+  f.appendChild(el("b", null, esNuevo ? "Producto nuevo" : "Editar: " + p.nombre));
+  const campo = (titulo, input, nota) => { const l = el("label", "campo", titulo); if (nota) l.appendChild(el("small", null, nota)); l.appendChild(input); f.appendChild(l); return input; };
+  const txt = (v, ph, max) => { const i = el("input"); i.type = "text"; i.value = v ?? ""; i.placeholder = ph || ""; if (max) i.maxLength = max; return i; };
+  const iNombre = campo("Nombre", txt(E.nombre, "Ej: Agua, Café tinto", 40));
+  const iPrecio = campo("Precio", txt(E.precio ? Number(E.precio).toLocaleString("es-CO") : "", "Ej: 2500", 9));
+  iPrecio.inputMode = "numeric";
+  iPrecio.oninput = () => { const n = iPrecio.value.replace(/[^\d]/g, ""); iPrecio.value = n ? Number(n).toLocaleString("es-CO") : ""; };
+  const dos = (titulo, opciones, valor, cambiar, nota) => {
+    const l = el("div", "campo", titulo); l.className = "campo"; l.style.fontWeight = "700"; l.style.marginTop = "10px";
+    if (nota) l.appendChild(el("small", null, nota));
+    const g = el("div", "opciones2");
+    for (const [v, t] of opciones) { const b = el("button", v === valor ? "sel" : "", t); b.type = "button"; b.onclick = () => { cambiar(v); for (const x of g.children) x.classList.toggle("sel", x === b); }; g.appendChild(b); }
+    l.appendChild(g); f.appendChild(l);
+  };
+  let iCat = null, iOtra = null, bloqueComida = null;
+  if (libre) {
+    dos("¿Qué es?", [["comida", "🍟 Comida"], ["bebida", "🥤 Bebida"]], E.tipo, (v) => { E.tipo = v; bloqueComida.classList.toggle("oculto", v === "bebida"); });
+    bloqueComida = el("div"); f.appendChild(bloqueComida);
+    const lc = el("label", "campo", "Categoría"); iCat = el("select");
+    for (const c of cats) iCat.appendChild(new Option(c, c));
+    iCat.appendChild(new Option("➕ Otra categoría…", "__otra"));
+    if (E.categoria && !cats.includes(E.categoria)) { iCat.insertBefore(new Option(E.categoria, E.categoria), iCat.lastChild); }
+    iCat.value = E.categoria || cats[0] || "__otra";
+    iOtra = txt("", "Ej: ☕ Cafetería", 30); iOtra.classList.toggle("oculto", iCat.value !== "__otra");
+    iCat.onchange = () => iOtra.classList.toggle("oculto", iCat.value !== "__otra");
+    lc.append(iCat, iOtra); bloqueComida.appendChild(lc);
+    const s1 = el("label", "interruptor"), c1 = el("input"); c1.type = "checkbox"; c1.checked = E.llevaSalsas; c1.onchange = () => (E.llevaSalsas = c1.checked); s1.append(c1, " Lleva salsas"); bloqueComida.appendChild(s1);
+    const s2 = el("label", "interruptor"), c2 = el("input"); c2.type = "checkbox"; c2.checked = E.conAdiciones; c2.onchange = () => (E.conAdiciones = c2.checked); s2.append(c2, " Se le pueden poner adiciones (papa, chorizo, queso…)"); bloqueComida.appendChild(s2);
+    bloqueComida.classList.toggle("oculto", E.tipo === "bebida");
+  }
+  let iSab = null;
+  if (esNuevo) iSab = campo("Sabores o tipos (opcional)", txt("", "Ej: Con gas, Sin gas", 200), "Sepáralos con coma. Después se manejan en Cocina → 📦 Inventario.");
+  else if (E.sabores.length) f.appendChild(el("p", "ayuda", "Sabores: " + E.sabores.join(", ") + " (se cambian en Cocina → 📦 Inventario)"));
+  const iDesc = E.tipo === "adicion" ? null : campo("Descripción (opcional)", txt(E.descripcion, "Sale en la página debajo del nombre", 120));
+  if (E.tipo !== "adicion") dos("¿Dónde se vende?", [[false, "🌐 Página, WhatsApp y caja"], [true, "🧾 Solo en caja"]], E.soloCaja, (v) => (E.soloCaja = v));
+  const botones = el("div", "fila-botones");
+  const bG = el("button", "b b-verde", esNuevo ? "✅ Agregar" : "💾 Guardar"), bC = el("button", "b b-gris", "Cancelar");
+  bC.onclick = cerrarForm;
+  bG.onclick = async () => {
+    const cuerpo = { id: esNuevo ? undefined : E.id, nombre: iNombre.value, precio: iPrecio.value.replace(/[^\d]/g, ""), descripcion: iDesc ? iDesc.value : E.descripcion, soloCaja: E.soloCaja, oculto: E.oculto, tipo: E.tipo, llevaSalsas: E.llevaSalsas, conAdiciones: E.conAdiciones };
+    if (iCat) cuerpo.categoria = iCat.value === "__otra" ? iOtra.value : iCat.value;
+    if (iSab) cuerpo.sabores = iSab.value;
+    if (await guardarProd(cuerpo)) { toast(esNuevo ? "✅ " + cuerpo.nombre + " agregado" : "💾 Guardado"); cerrarForm(); }
+  };
+  botones.append(bG, bC);
+  if (!esNuevo) {
+    const bO = el("button", "b " + (E.oculto ? "b-verde" : "b-rojo"), E.oculto ? "👁 Volver a vender" : "🙈 Ya no se vende");
+    bO.onclick = async () => {
+      if (!E.oculto && !confirm("¿Quitar " + E.nombre + "? Deja de salir en la caja, la página y el bot. Se puede volver a poner.")) return;
+      if (await guardarProd({ id: E.id, nombre: E.nombre, precio: E.precio, descripcion: E.descripcion, soloCaja: E.soloCaja, oculto: !E.oculto })) { toast(E.oculto ? "👁 " + E.nombre + " vuelve a venderse" : "🙈 " + E.nombre + " quitado"); cerrarForm(); }
+    };
+    botones.appendChild(bO);
+  }
+  f.appendChild(botones);
+  f.scrollIntoView({ behavior: "smooth", block: "start" }); iNombre.focus();
+}
+function cerrarForm() { editando = null; $("pForm").classList.add("oculto"); $("pForm").innerHTML = ""; }
+async function guardarProd(cuerpo) {
+  const r = await fetch("/api/productos?clave=" + encodeURIComponent(clave), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(cuerpo) }).catch(() => null);
+  const d = r ? await r.json().catch(() => ({})) : {};
+  if (!r || !r.ok) { toast(d.error || "No se pudo guardar. Revisa el internet.", "#ff6b6b"); return false; }
+  prods = d.productos; pintarProductos(); return true;
+}
+$("pNuevo").onclick = () => abrirForm(null);
+
 function pintar() {
   horario = datos.horario.map((h) => (h ? { ...h } : null));
   for (const c of CAMPOS) {
@@ -252,6 +369,7 @@ function pintar() {
   $("separarActivo").onchange = marcarCambio;
   pintarEstado();
   pintarDias();
+  if (!prods.length) cargarProductos();
   cambios = false; $("guardar").disabled = true;
   $("app").classList.add("oculto"); $("form").classList.remove("oculto"); $("barra").classList.remove("oculto");
 }
