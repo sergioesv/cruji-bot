@@ -75,6 +75,8 @@ Lo que se guarda aquí manda sobre `menu.js` y queda en el disco (Volume).
 - **➕ Pedido de caja:** quien atiende toca los productos, las adiciones y escribe "sin piña"; queda en la cola y prende el rojo. Los pedidos de caja también ocupan cupo, así la página no promete de más cuando el mostrador está lleno.
 - **💳 Pagos:** el cliente paga con el enlace de Bre-B desde la página y sube el pantallazo → luz azul → "👀 Ver pantallazo", revisas tu app y tocas "✅ Pago OK" o "❌ No llegó". El cliente lo ve en su página.
 
+- **➕ Agregar a un pedido:** cada pedido de la página o de la caja tiene el botón ➕ Agregar (pidió costillas y luego quiere gaseosa). Suma al mismo número, descuenta inventario y, si ya había pagado, queda "💵 Debe $X de lo agregado" hasta que se cobre. Si agregan comida a un pedido listo, vuelve a cocina.
+
 - **📦 Inventario:** se escribe lo que HAY: sabores de cada gaseosa (agregar / quitar), cuántas unidades, o solo "Hay / Se acabó" para lo que no se cuenta. Cada venta (página, caja, WhatsApp) descuenta sola y un pedido cancelado devuelve. Al llegar a 0 deja de ofrecerse en todas partes y avisa al equipo cuando quedan pocas (`menu.js` → `inventario.avisarCuandoQuedan`).
 
 Para activar el pago anticipado pega tu enlace en `menu.js` → `enlacePago` (o la variable `ENLACE_PAGO` en Railway).

@@ -3172,6 +3172,7 @@ function estadoPublico(s) {
     lista: s.lista,
     notas: s.notas || "",
     total: s.total,
+    debe: s.debe || 0,
     estado: s.estado,
     llegada: s.llegada,
     horaLlegada: fmtHoraTs(s.llegada),
@@ -3325,6 +3326,32 @@ function crearPedidoCaja(body) {
   venderInventario(s);
   guardarEstado();
   return { ok: true, separado: s };
+}
+
+// AGREGAR a un pedido que ya existe (pidió costillas y luego quiere gaseosa).
+// Suma los productos, descuenta inventario solo de lo nuevo y, si ya había pagado, queda debiendo lo agregado.
+function agregarAPedido(s, body) {
+  if (!s || !separadoActivo(s)) return { error: "Ese pedido ya no está en la cola." };
+  const armado = armarItems(body?.items, { notaLibre: true });
+  if (armado.error) return armado;
+  const nuevos = armado.items;
+  if (!nuevos.length) return { error: "Toca al menos un producto." };
+  const precioDe = (id) => Number(PRODUCTOS[id].precio) || 0;
+  const valor = nuevos.reduce((t, i) => t + (precioDe(i.id) + i.adiciones.reduce((u, a) => u + precioDe(a.id) * a.cantidad, 0)) * i.cantidad, 0);
+  if (s.inv) moverInventario(nuevos, 1); // lo de antes ya estaba descontado
+  s.items = [...s.items, ...nuevos];
+  s.total += valor;
+  s.lista = s.items
+    .map((i) => `${i.cantidad}x ${nombreItem(i)}${i.adiciones.map((a) => ` + ${a.cantidad > 1 ? a.cantidad + " " : ""}${etiquetaAdicion(a.id)}`).join("")}${i.salsas ? ` — ${i.salsas}` : ""}`)
+    .join("\n");
+  // Si agregan comida a un pedido listo, vuelve a cocina; si es solo bebida, sigue como estaba
+  if (s.estado === "listo" && nuevos.some((i) => !esBebida(i.id))) { s.estado = "preparando"; s.vistoLuz = false; }
+  // Si ya había pagado, queda debiendo solo lo agregado (se cobra con los botones 💵 / 📲 de siempre)
+  if (s.pago === "ok") { s.pago = "al_recoger"; s.debe = (s.debe || 0) + valor; }
+  s.agregados = (s.agregados || 0) + 1;
+  s.actualizado = ahora();
+  guardarEstado();
+  return { ok: true, valor };
 }
 
 // Pantallazo del pago: llega como JPG (la página lo achica antes de subirlo)
@@ -4157,6 +4184,11 @@ app.post("/api/cocina/:codigo/:accion", async (req, res) => {
   const codigo = String(Number(req.params.codigo));
   let accion = req.params.accion;
   const s = separadoPorCodigo(codigo);
+  if (accion === "agregar") {
+    const r = agregarAPedido(s, req.body);
+    if (r.error) return res.status(400).json({ error: r.error });
+    return res.json({ ok: true, mensaje: `➕ Agregado al #${codigo} (${pesos(r.valor)}). Total: ${pesos(s.total)}` });
+  }
   if (s && ["pagook", "pagomal"].includes(accion)) {
     s.pago = accion === "pagook" ? "ok" : "rechazado";
     s.metodo = accion === "pagook" ? "transferencia" : "";
@@ -4169,6 +4201,7 @@ app.post("/api/cocina/:codigo/:accion", async (req, res) => {
   if (s && ["efectivo", "transferencia"].includes(metodo) && ["cobrado", "entregado"].includes(base)) {
     s.metodo = metodo;
     s.pago = "ok";
+    s.debe = 0;
     if (base === "cobrado") { s.actualizado = ahora(); guardarEstado(); return res.json({ ok: true }); }
     accion = "entregado";
   }
