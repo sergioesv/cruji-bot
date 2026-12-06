@@ -67,6 +67,16 @@
   .agregando span { flex:1; }
   .agregando button { background:#2a2a2a; color:#fff; border:none; border-radius:8px; padding:8px 10px; font-weight:700; cursor:pointer; }
   .pago.debe { background:#5a3a12; color:#ffd08a; }
+  .pago.devolver { background:#5a1f3d; color:#ffb0d8; }
+  .ya-tiene { background:#222; border-radius:12px; padding:10px 12px; margin-bottom:12px; }
+  .ya-tiene .t { color:#888; font-size:.8rem; text-transform:uppercase; letter-spacing:.06em; margin-bottom:6px; }
+  .ya-tiene .l { display:flex; align-items:center; gap:8px; padding:6px 0; border-top:1px solid #2e2e2e; font-weight:700; }
+  .ya-tiene .l:first-of-type { border-top:none; }
+  .ya-tiene .l span { flex:1; }
+  .ya-tiene .l.quitada span { color:#777; text-decoration:line-through; }
+  .ya-tiene .l b { min-width:26px; text-align:center; font-size:1.1rem; }
+  .ya-tiene .l button { width:40px; height:36px; border:none; border-radius:8px; background:#3a3a3a; color:#fff; font-size:1.1rem; font-weight:900; cursor:pointer; }
+  .ya-tiene .ayuda { margin:8px 0 0; }
   .unidad { background:#222; border-radius:12px; padding:10px 12px; margin-top:8px; }
   .unidad .fila { display:flex; align-items:center; gap:8px; font-weight:800; }
   .unidad .fila span { flex:1; }
@@ -130,6 +140,7 @@
 
 <main id="vCaja" class="oculto">
   <div class="agregando oculto" id="agregando"><span id="agregandoTxt"></span><button type="button" id="agregandoNo">✕ Cancelar</button></div>
+  <div class="ya-tiene oculto" id="yaTiene"></div>
   <div class="prods" id="prods"></div>
   <div id="unidades"></div>
   <input id="cNombre" placeholder="Nombre del cliente (opcional)" maxlength="30">
@@ -184,9 +195,9 @@ $("tCaja").onclick = () => { agregarA = null; pestana("caja"); pintarModoCaja();
 $("tInv").onclick = () => pestana("inv");
 
 // ➕ Agregar a un pedido que ya está en la cola (pidió costillas y luego quiere gaseosa)
-let agregarA = null; // { codigo, nombre }
+let agregarA = null; // { codigo, nombre, lineas, conservar }
 function empezarAgregar(s) {
-  agregarA = { codigo: s.codigo, nombre: s.nombre };
+  agregarA = { codigo: s.codigo, nombre: s.nombre, lineas: s.lineas || [], conservar: (s.lineas || []).map((l) => l.cantidad) };
   unidades = [];
   pestana("caja");
   pintarModoCaja();
@@ -195,10 +206,33 @@ function empezarAgregar(s) {
 function pintarModoCaja() {
   const on = !!agregarA;
   $("agregando").classList.toggle("oculto", !on);
-  if (on) $("agregandoTxt").textContent = `➕ Agregando al #${agregarA.codigo} ${agregarA.nombre}`;
+  if (on) $("agregandoTxt").textContent = `✏️ Pedido #${agregarA.codigo} ${agregarA.nombre}`;
+  pintarYaTiene();
   for (const id of ["cNombre", "cNotas", "cPago"]) $(id).classList.toggle("oculto", on);
   pintarUnidades();
 }
+// Lo que el pedido ya tiene: − / + para quitar lo que se ingresó mal
+function pintarYaTiene() {
+  const cont = $("yaTiene");
+  cont.classList.toggle("oculto", !agregarA);
+  if (!agregarA) return;
+  cont.innerHTML = "";
+  cont.appendChild(el("div", "t", "Lo que ya tiene (− para quitar lo que está mal)"));
+  agregarA.lineas.forEach((l, k) => {
+    const n = agregarA.conservar[k];
+    const f = el("div", "l" + (n ? "" : " quitada"));
+    f.appendChild(el("span", null, l.texto));
+    const menos = el("button", null, "−"), mas = el("button", null, "+");
+    menos.onclick = () => { if (agregarA.conservar[k] > 0) agregarA.conservar[k]--; pintarYaTiene(); pintarUnidades(); };
+    mas.onclick = () => { if (agregarA.conservar[k] < l.cantidad) agregarA.conservar[k]++; pintarYaTiene(); pintarUnidades(); };
+    f.append(menos, el("b", null, String(n)), mas);
+    cont.appendChild(f);
+  });
+  cont.appendChild(el("p", "ayuda", "Y abajo toca lo que va en su lugar o lo que quiere agregar."));
+}
+const cambioYaTiene = () => agregarA && agregarA.conservar.some((n, k) => n !== agregarA.lineas[k].cantidad);
+const totalYaTiene = () => agregarA ? agregarA.lineas.reduce((t, l, k) => t + l.precio * agregarA.conservar[k], 0) : 0;
+
 $("agregandoNo").onclick = () => { agregarA = null; unidades = []; pintarModoCaja(); pestana("cola"); };
 
 // Cómo pagó en caja (para el cuadre)
@@ -238,7 +272,8 @@ function tarjeta(s, turno) {
     : s.tocaCocinar ? `🔥 ¡Cocinar ya! · llega ${s.horaLlegada}` : `⏳ Cocinar a las ${s.cocinarA} · llega ${s.horaLlegada}`;
   if (meta) der.appendChild(el("div", "meta", meta));
   const textoPago = { al_recoger: "💵 Paga al recoger", por_revisar: "💳 Pago por revisar", ok: "✅ Pagado", rechazado: "❌ Pago no llegó · cobra al recoger", pendiente: "💜 Nequi sin pantallazo" }[s.pago] || "";
-  if (s.debe) der.appendChild(el("span", "pago debe", `💵 Debe ${pesos(s.debe)} de lo agregado`));
+  if (s.devolver) der.appendChild(el("span", "pago devolver", `↩️ Devolverle ${pesos(s.devolver)}`));
+  if (s.debe) der.appendChild(el("span", "pago debe", `💵 Falta cobrar ${pesos(s.debe)}`));
   else if (textoPago) der.appendChild(el("span", "pago " + s.pago, textoPago));
   if (s.comprobante && fotosAbiertas.has(s.codigo)) {
     const f = el("div", "foto"); const img = new Image(); img.src = `/api/cocina/comprobante/${s.codigo}${q}&v=${Date.now() >> 14}`; img.alt = "Pantallazo del pago"; f.appendChild(img); der.appendChild(f);
@@ -268,7 +303,7 @@ function tarjeta(s, turno) {
       boton("💵 Pagó", "b-gris", () => accion(s.codigo, "cobrado_efectivo"));
       boton("📲 Pagó", "b-gris", () => accion(s.codigo, "cobrado_transferencia"));
     }
-    boton("➕ Agregar", "b-gris", () => empezarAgregar(s));
+    boton("✏️ Agregar o corregir", "b-gris", () => empezarAgregar(s));
     boton("❌", "b-cancelar", () => accion(s.codigo, "cancelar", `¿Cancelar el #${s.codigo}?`));
   }
   t.appendChild(bs);
@@ -450,8 +485,9 @@ function pintarUnidades() {
   });
   const n = unidades.length;
   $("cEnviar").disabled = !n;
+  if (agregarA) $("cEnviar").disabled = !n && !cambioYaTiene();
   $("cEnviar").textContent = agregarA
-    ? (n ? `➕ Agregar al #${agregarA.codigo} · ${pesos(totalCaja())}` : `Toca lo que quiere agregar al #${agregarA.codigo}`)
+    ? (n || cambioYaTiene() ? `💾 Guardar #${agregarA.codigo} · total ${pesos(totalYaTiene() + totalCaja())}` : `Quita o agrega algo al #${agregarA.codigo}`)
     : n ? `Enviar a cocina · ${n} und · ${pesos(totalCaja())}` : "Enviar a cocina";
 }
 
@@ -459,7 +495,7 @@ $("cEnviar").onclick = async () => {
   $("cEnviar").disabled = true;
   const items = unidades.map((u) => ({ id: u.id, cantidad: 1, opcion: u.opcion, adiciones: [...u.adiciones].map((id) => ({ id, cantidad: 1 })), salsas: u.salsas ? [...u.salsas] : undefined, nota: u.nota.trim() }));
   const r = agregarA
-    ? await fetch(`/api/cocina/${agregarA.codigo}/agregar${q}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items }) })
+    ? await fetch(`/api/cocina/${agregarA.codigo}/corregir${q}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items, conservar: agregarA.conservar }) })
     : await fetch("/api/cocina/caja" + q, {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ items, nombre: $("cNombre").value.trim(), notas: $("cNotas").value.trim(), pago: metodoCaja ? "ok" : "al_recoger", metodo: metodoCaja }),

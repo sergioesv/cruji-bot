@@ -3328,6 +3328,46 @@ function crearPedidoCaja(body) {
   return { ok: true, separado: s };
 }
 
+// Una línea del pedido como texto: "1x Lomo papa + queso — sin piña"
+const lineaItem = (i) => `${i.cantidad}x ${nombreItem(i)}${(i.adiciones || []).map((a) => ` + ${a.cantidad > 1 ? a.cantidad + " " : ""}${etiquetaAdicion(a.id)}`).join("")}${i.salsas ? ` — ${i.salsas}` : ""}`;
+
+// CORREGIR un pedido (se ingresó mal): body.conservar = cuántas deja de cada línea que ya tenía (en orden),
+// body.items = lo nuevo que se agrega. El inventario se devuelve y se vuelve a descontar con lo que queda.
+function corregirPedido(s, body) {
+  if (!s || !separadoActivo(s)) return { error: "Ese pedido ya no está en la cola." };
+  const conservar = Array.isArray(body?.conservar) ? body.conservar : s.items.map((i) => i.cantidad);
+  const quedan = [];
+  s.items.forEach((i, k) => {
+    const n = Math.max(0, Math.min(i.cantidad, Math.floor(Number(conservar[k] ?? i.cantidad)) || 0));
+    if (n) quedan.push({ ...i, cantidad: n });
+  });
+  const armado = armarItems(body?.items, { notaLibre: true });
+  if (armado.error) return armado;
+  const nuevos = armado.items;
+  if (!quedan.length && !nuevos.length) return { error: "El pedido quedaría vacío. Si no lo quiere, cancélalo con ❌." };
+  const precioDe = (id) => Number(PRODUCTOS[id]?.precio) || 0;
+  const valorDe = (l) => l.reduce((t, i) => t + (precioDe(i.id) + (i.adiciones || []).reduce((u, a) => u + precioDe(a.id) * a.cantidad, 0)) * i.cantidad, 0);
+  const antes = s.total;
+  const pagado = s.pago === "ok" ? antes : s.debe ? antes - s.debe : 0;
+  // Inventario: se devuelve todo lo anterior y se descuenta lo que queda
+  if (s.inv) moverInventario(s.items, -1);
+  s.items = [...quedan, ...nuevos];
+  if (s.inv) moverInventario(s.items, 1);
+  s.total = valorDe(s.items);
+  s.lista = s.items.map(lineaItem).join("\n");
+  if (s.estado === "listo" && nuevos.some((i) => !esBebida(i.id))) { s.estado = "preparando"; s.vistoLuz = false; }
+  // Plata: si ya había pagado algo, queda debiendo la diferencia o hay que devolverle
+  s.devolver = 0;
+  if (pagado > 0) {
+    if (s.total > pagado) { s.pago = "al_recoger"; s.debe = s.total - pagado; }
+    else { s.pago = "ok"; s.debe = 0; s.devolver = pagado - s.total; }
+  }
+  s.corregido = (s.corregido || 0) + 1;
+  s.actualizado = ahora();
+  guardarEstado();
+  return { ok: true, antes, devolver: s.devolver };
+}
+
 // AGREGAR a un pedido que ya existe (pidió costillas y luego quiere gaseosa).
 // Suma los productos, descuenta inventario solo de lo nuevo y, si ya había pagado, queda debiendo lo agregado.
 function agregarAPedido(s, body) {
@@ -3398,6 +3438,8 @@ function colaCocina() {
     tocaCocinar: horaDeCocinar(s) <= t,
     comprobante: s.pago === "por_revisar" || (s.comprobantes > 0 && s.pago !== "al_recoger"),
     piezas: piezasCocina(s.items),
+    lineas: (s.items || []).map((i) => ({ texto: lineaItem({ ...i, cantidad: 1 }).replace(/^1x /, ""), cantidad: i.cantidad, precio: (Number(PRODUCTOS[i.id]?.precio) || 0) + (i.adiciones || []).reduce((u, a) => u + (Number(PRODUCTOS[a.id]?.precio) || 0) * a.cantidad, 0) })),
+    devolver: s.devolver || 0,
   }));
   for (const c of clientes.values()) {
     const p = c.pedido;
@@ -4184,6 +4226,11 @@ app.post("/api/cocina/:codigo/:accion", async (req, res) => {
   const codigo = String(Number(req.params.codigo));
   let accion = req.params.accion;
   const s = separadoPorCodigo(codigo);
+  if (accion === "corregir") {
+    const r = corregirPedido(s, req.body);
+    if (r.error) return res.status(400).json({ error: r.error });
+    return res.json({ ok: true, mensaje: `✏️ #${codigo} corregido: ${pesos(r.antes)} → ${pesos(s.total)}${r.devolver ? `. Hay que devolverle ${pesos(r.devolver)}` : s.debe ? `. Falta cobrar ${pesos(s.debe)}` : ""}` });
+  }
   if (accion === "agregar") {
     const r = agregarAPedido(s, req.body);
     if (r.error) return res.status(400).json({ error: r.error });
@@ -4202,6 +4249,7 @@ app.post("/api/cocina/:codigo/:accion", async (req, res) => {
     s.metodo = metodo;
     s.pago = "ok";
     s.debe = 0;
+    s.devolver = 0;
     if (base === "cobrado") { s.actualizado = ahora(); guardarEstado(); return res.json({ ok: true }); }
     accion = "entregado";
   }
