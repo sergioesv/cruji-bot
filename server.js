@@ -133,7 +133,99 @@ const minutosMaximosEntrega = () => {
 
 // ======================= PRODUCTOS =======================
 const IDS = Object.keys(PRODUCTOS);
-const agotados = new Set();
+// Productos que no se ofrecen al público: ocultos (ya no se venden) o "solo caja" (ej. el café de la mañana).
+// Para la página y el bot cuentan como agotados; la caja usa agotadoEnCaja.
+const oculto = (id) => PRODUCTOS[id]?.oculto === true;
+const soloCaja = (id) => PRODUCTOS[id]?.soloCaja === true;
+class Agotados extends Set {
+  has(id) {
+    return super.has(id) || oculto(id) || soloCaja(id);
+  }
+}
+const agotados = new Agotados();
+const agotadoReal = (id) => Set.prototype.has.call(agotados, id); // "se acabó" de verdad (a mano o por inventario)
+const agotadoEnCaja = (id) => agotadoReal(id) || oculto(id);
+
+// ---------- Productos editados desde /admin (nuevos, precios, solo caja, ocultos) ----------
+// Se guardan en estado.json y mandan sobre menu.js. Nunca se borran del todo (los pedidos viejos los nombran): se ocultan.
+let productosEditados = {}; // id → { nuevo, nombre, precio, tipo, categoria, descripcion, soloCaja, oculto, llevaSalsas, conAdiciones }
+const ADICIONES_BASE = [...(PRODUCTOS.salchipapa_sencilla?.adiciones || IDS.filter((id) => PRODUCTOS[id].esAdicion))];
+const CAT_BEBIDAS = IDS.map((id) => PRODUCTOS[id].categoria).find((c) => norm(c).includes("bebida")) || "🥤 Bebidas";
+function aplicarProductos() {
+  for (const [id, e] of Object.entries(productosEditados)) {
+    if (!PRODUCTOS[id]) {
+      if (!e.nuevo) continue; // era de menu.js y ya no está
+      PRODUCTOS[id] = { alias: [] };
+      IDS.push(id);
+      OPCIONES_MENU[id] = [];
+    }
+    const p = PRODUCTOS[id];
+    if (e.nombre) { p.nombre = e.nombre; p.corto = e.nombre; }
+    if (e.precio) p.precio = e.precio;
+    if (e.descripcion !== undefined) p.descripcion = e.descripcion;
+    p.soloCaja = e.soloCaja === true;
+    p.oculto = e.oculto === true;
+    if (e.nuevo) {
+      p.categoria = e.tipo === "bebida" ? CAT_BEBIDAS : e.categoria || "🍽️ Otros";
+      p.alias = [norm(e.nombre)];
+      p.llevaSalsas = e.tipo !== "bebida" && e.llevaSalsas === true;
+      p.adiciones = e.tipo !== "bebida" && e.conAdiciones ? ADICIONES_BASE : [];
+      p.enLista = false;
+    }
+  }
+}
+const slug = (t) => norm(t).replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 30) || "producto";
+function verProductos() {
+  return IDS.map((id) => {
+    const p = PRODUCTOS[id];
+    return {
+      id,
+      nombre: p.nombre,
+      precio: Number(p.precio) || 0,
+      categoria: p.categoria || "",
+      tipo: esAdicion(id) ? "adicion" : esBebida(id) ? "bebida" : "comida",
+      descripcion: p.descripcion || "",
+      sabores: saboresDe(id),
+      soloCaja: soloCaja(id),
+      oculto: oculto(id),
+      nuevo: productosEditados[id]?.nuevo === true,
+      llevaSalsas: llevaSalsas(id),
+      conAdiciones: adicionesDe(id).length > 0,
+    };
+  });
+}
+// Guarda un producto nuevo (sin id) o cambia uno. Devuelve { error } o { ok, id }.
+function guardarProducto(b) {
+  const id = b?.id ? String(b.id) : "";
+  if (id && !PRODUCTOS[id]) return { error: "No encontré ese producto." };
+  const nombre = cortar(String(b?.nombre ?? (id ? PRODUCTOS[id].nombre : "")).replace(/\s+/g, " ").trim(), 40);
+  if (nombre.length < 2) return { error: "Escribe el nombre del producto." };
+  const precio = Math.round(Number(String(b?.precio ?? (id ? PRODUCTOS[id].precio : "")).replace(/[^\d]/g, "")));
+  if (!precio || precio < 100 || precio > 1000000) return { error: "Escribe el precio (ej. 2500)." };
+  const otro = IDS.find((x) => x !== id && !oculto(x) && norm(PRODUCTOS[x].nombre) === norm(nombre));
+  if (otro) return { error: `Ya hay un producto que se llama ${PRODUCTOS[otro].nombre}.` };
+  const descripcion = cortar(String(b?.descripcion ?? "").replace(/\s+/g, " ").trim(), 120);
+  const e = { ...(productosEditados[id] || {}), nombre, precio, descripcion, soloCaja: b?.soloCaja === true, oculto: b?.oculto === true };
+  let nuevoId = id;
+  if (!id || e.nuevo) {
+    e.nuevo = true;
+    e.tipo = b?.tipo === "bebida" ? "bebida" : "comida";
+    e.categoria = cortar(String(b?.categoria || "").replace(/\s+/g, " ").trim(), 30);
+    e.llevaSalsas = b?.llevaSalsas === true;
+    e.conAdiciones = b?.conAdiciones === true;
+  }
+  if (!id) {
+    nuevoId = slug(nombre);
+    while (PRODUCTOS[nuevoId]) nuevoId += "_2";
+    const lista = String(b?.sabores || "").split(",").map((x) => cortar(x.replace(/\s+/g, " ").trim(), 30)).filter(Boolean);
+    if (lista.length) sabores[nuevoId] = [...new Set(lista)].slice(0, 20);
+  }
+  productosEditados[nuevoId] = e;
+  aplicarProductos();
+  recalcularOpciones();
+  guardarEstado();
+  return { ok: true, id: nuevoId };
+}
 const esBebida = (id) => norm(PRODUCTOS[id]?.categoria).includes("bebida");
 // Adiciones (menu.js → esAdicion): no se venden solas, van encima de los productos que las nombran en "adiciones"
 const esAdicion = (id) => PRODUCTOS[id]?.esAdicion === true;
@@ -164,7 +256,7 @@ function recalcularOpciones() {
     const todos = saboresDe(id);
     PRODUCTOS[id].opciones = todos.filter((x) => saborDisponible(id, x));
     const sinNada = (todos.length > 0 && !PRODUCTOS[id].opciones.length) || (id in inventario && inventario[id] <= 0);
-    if (sinNada && !agotados.has(id)) {
+    if (sinNada && !agotadoReal(id)) {
       agotados.add(id);
       agotadosAuto.add(id);
     } else if (!sinNada && agotadosAuto.has(id)) {
@@ -202,12 +294,13 @@ function devolverInventario(pedido) {
   pedido.inv = false;
 }
 function datosInventario() {
-  return IDS.map((id) => ({
+  return IDS.filter((id) => !oculto(id)).map((id) => ({
     id,
     nombre: PRODUCTOS[id].nombre,
     tipo: esAdicion(id) ? "adicion" : esBebida(id) ? "bebida" : "comida",
-    agotado: agotados.has(id) && !agotadosAuto.has(id), // "se acabó" puesto a mano
-    disponible: !agotados.has(id),
+    soloCaja: soloCaja(id),
+    agotado: agotadoReal(id) && !agotadosAuto.has(id), // "se acabó" puesto a mano
+    disponible: !agotadoReal(id),
     cantidad: id in inventario ? inventario[id] : null,
     sabores: saboresDe(id).map((x) => ({ nombre: x, agotado: saboresAgotados.has(claveInv(id, x)), cantidad: claveInv(id, x) in inventario ? inventario[claveInv(id, x)] : null })),
   }));
@@ -297,6 +390,7 @@ function buscarProducto(texto) {
   let mejor = null;
   let largo = 0;
   for (const [id, p] of Object.entries(PRODUCTOS)) {
+    if (p.oculto) continue;
     for (const candidato of [id.replace(/_/g, " "), p.nombre, p.corto, ...(p.alias || [])]) {
       const n = norm(candidato);
       if (n && (t === n || t.includes(n)) && n.length > largo) {
@@ -1274,6 +1368,7 @@ function infoNegocio() {
 
 function promptSistema() {
   const productos = Object.entries(PRODUCTOS)
+    .filter(([id]) => !oculto(id))
     .map(([id, p]) => {
       let linea = `- ${id}: ${p.nombre} (${pesos(p.precio)})`;
       if (p.opciones?.length) linea += ` | opciones: ${p.opciones.join(", ")}`;
@@ -1282,7 +1377,8 @@ function promptSistema() {
         const para = IDS.filter((x) => adicionesDe(x).includes(id)).map((x) => PRODUCTOS[x].nombre);
         linea += ` | ADICIÓN: no se vende sola${para.length ? `; solo va con: ${para.join(", ")}` : ""}`;
       } else if (adicionesDe(id).length) linea += ` | se le puede adicionar: ${adicionesDe(id).map(etiquetaAdicion).join(", ")}`;
-      if (agotados.has(id)) linea += " | AGOTADO HOY: no lo ofrezcas";
+      if (soloCaja(id)) linea += " | SOLO SE VENDE EN EL LOCAL: no lo ofrezcas por WhatsApp";
+      else if (agotados.has(id)) linea += " | AGOTADO HOY: no lo ofrezcas";
       return linea;
     })
     .join("\n");
@@ -3130,8 +3226,8 @@ const estadoCupos = () => ({ opciones: OPCIONES_LLEGADA.map((m) => ({ min: m, li
 const fmtHoraTs = (ts) =>
   new Intl.DateTimeFormat("es-CO", { timeZone: "America/Bogota", hour: "numeric", minute: "2-digit", hour12: true }).format(new Date(ts));
 
-function datosMenuWeb() {
-  const productos = IDS.map((id) => {
+function datosMenuWeb(caja = false) {
+  const productos = IDS.filter((id) => !oculto(id) && (caja || !soloCaja(id))).map((id) => {
     const p = PRODUCTOS[id];
     return {
       id,
@@ -3140,7 +3236,8 @@ function datosMenuWeb() {
       categoria: p.categoria || "",
       descripcion: p.descripcion || "",
       opciones: p.opciones || [],
-      agotado: agotados.has(id),
+      agotado: caja ? agotadoEnCaja(id) : agotados.has(id),
+      soloCaja: soloCaja(id),
       esAdicion: esAdicion(id),
       esBebida: esBebida(id),
       corto: p.corto || "",
@@ -3191,11 +3288,12 @@ function estadoPublico(s) {
 
 function armarItems(lista, { notaLibre = false } = {}) {
   const items = [];
+  const seAcabo = notaLibre ? agotadoEnCaja : (id) => agotados.has(id); // notaLibre = caja: ahí sí se vende lo de "solo caja"
   for (const it of Array.isArray(lista) ? lista.slice(0, 30) : []) {
     const p = PRODUCTOS[it?.id];
     const cantidad = Math.min(15, Math.floor(Number(it?.cantidad)));
     if (!p || esAdicion(it.id) || !(cantidad > 0)) continue; // las adiciones solo van dentro de un producto
-    if (agotados.has(it.id)) return { error: `${p.nombre} se agotó por hoy 😔 Quítalo y vuelve a intentar.` };
+    if (seAcabo(it.id)) return { error: soloCaja(it.id) && !oculto(it.id) ? `${p.nombre} solo se vende en el local.` : `${p.nombre} se agotó por hoy 😔 Quítalo y vuelve a intentar.` };
     if (it.opcion && saboresDe(it.id).includes(it.opcion) && !saborDisponible(it.id, it.opcion))
       return { error: `${p.nombre} ${it.opcion} se acabó 😔 Elige otro sabor.` };
     const opcion = (p.opciones || []).includes(it.opcion) ? it.opcion : "";
@@ -3204,7 +3302,7 @@ function armarItems(lista, { notaLibre = false } = {}) {
     for (const a of Array.isArray(it.adiciones) ? it.adiciones.slice(0, 10) : []) {
       const n = Math.min(3, Math.floor(Number(a?.cantidad)));
       if (!adicionesDe(it.id).includes(a?.id) || !(n > 0)) continue;
-      if (agotados.has(a.id)) return { error: `La ${PRODUCTOS[a.id].nombre.toLowerCase()} se agotó por hoy 😔` };
+      if (seAcabo(a.id)) return { error: `La ${PRODUCTOS[a.id].nombre.toLowerCase()} se agotó por hoy 😔` };
       const ya = adiciones.find((x) => x.id === a.id);
       if (ya) ya.cantidad += n;
       else adiciones.push({ id: a.id, cantidad: n });
@@ -3796,6 +3894,7 @@ function guardarEstado() {
       cerradoManual,
       motivoCierre,
       abiertoHasta,
+      productosEditados,
       agotadosAuto: [...agotadosAuto],
       sabores,
       inventario,
@@ -4054,6 +4153,10 @@ function cargarEstado() {
     if (e.code !== "ENOENT") console.error("No pude leer el estado guardado (arranca vacío):", e.message);
     return;
   }
+  if (d.productosEditados && typeof d.productosEditados === "object") {
+    productosEditados = d.productosEditados;
+    aplicarProductos(); // antes de leer inventario y agotados (nombran productos nuevos)
+  }
   for (const [num, lista] of d.memesVistosPorCliente || []) memesVistosPorCliente.set(num, lista);
   for (const c of d.clientes || []) {
     // Un mismo pedido puede estar en pedido, pedidoAnterior y pedidosPrevios: que vuelva a ser el mismo objeto
@@ -4287,6 +4390,21 @@ app.post("/api/ajustes", (req, res) => {
   if (error) return res.status(400).json({ error });
   res.json(verAjustes(rol));
 });
+// 🍟 Productos: el admin y el dueño agregan, cambian precios, marcan "solo caja" u ocultan
+app.get("/api/productos", (req, res) => {
+  const rol = rolAdmin(req);
+  if (!rol) return res.status(401).json({ error: "Clave incorrecta" });
+  const categorias = [...new Set(IDS.filter((id) => !esAdicion(id) && !esBebida(id)).map((id) => PRODUCTOS[id].categoria).filter(Boolean))];
+  res.json({ productos: verProductos(), categorias });
+});
+app.post("/api/productos", (req, res) => {
+  const rol = rolAdmin(req);
+  if (!rol) return res.status(401).json({ error: "Clave incorrecta" });
+  const r = guardarProducto(req.body || {});
+  if (r.error) return res.status(400).json({ error: r.error });
+  console.log(`🍟 Producto ${req.body?.id ? "cambiado" : "nuevo"} por ${rol}: ${PRODUCTOS[r.id].nombre} ${pesos(PRODUCTOS[r.id].precio)}${soloCaja(r.id) ? " (solo caja)" : ""}${oculto(r.id) ? " (oculto)" : ""}`);
+  res.json({ ok: true, id: r.id, productos: verProductos() });
+});
 // 🧹 Empezar de cero (solo el dueño): vacía la cola y las conversaciones, la numeración vuelve a #1
 // y, si se pide, el historial de ventas queda guardado aparte (no se pierde, pero deja de contar).
 app.post("/api/ajustes/reiniciar", (req, res) => {
@@ -4336,7 +4454,7 @@ app.post("/api/cocina/inventario", (req, res) => {
 // Lo que sirve para armar pedidos de caja
 app.get("/api/cocina/menu", (req, res) => {
   if (!claveOk(req, CLAVE_COCINA_WEB)) return res.status(401).json({ error: "Clave incorrecta" });
-  res.json(datosMenuWeb());
+  res.json(datosMenuWeb(true));
 });
 app.post("/api/cocina/caja", (req, res) => {
   if (!claveOk(req, CLAVE_COCINA_WEB)) return res.status(401).json({ error: "Clave incorrecta" });

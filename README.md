@@ -94,3 +94,11 @@ Para activar el pago anticipado pega tu enlace en `menu.js` → `enlacePago` (o 
 - Tipos: 🥔 Materia prima · 🥡 Empaques · 🧽 Aseo · 💡 Servicios · 🏠 Arriendo · 👥 Nómina · 🛠️ Mantenimiento · 📦 Otros.
 - /ventas muestra: **Ventas − (materia prima + empaques) = lo que deja la comida**, y **− lo demás = ganancia**. En el cuadre: *efectivo que debe haber* = efectivo cobrado − gastos pagados con la caja.
 - Se guardan en `gastos.json` (en el volumen). "Empezar de cero" no los borra.
+
+## 🍟 Productos y precios (sin programar)
+
+En **/admin → 🍟 Productos y precios** (admin y dueño):
+- **＋ Agregar producto:** nombre, precio, comida o bebida, categoría (o una nueva), sabores separados por coma, si lleva salsas o adiciones.
+- **¿Dónde se vende?** *Página, WhatsApp y caja* o **Solo en caja** (ej. el café de la mañana: se cobra en el mostrador y no sale en la página ni en el bot).
+- Tocar un producto para cambiar nombre, precio o descripción, o **🙈 Ya no se vende** (se oculta en todas partes; se puede volver a poner).
+- Se guarda en `estado.json` y manda sobre `menu.js`. Los sabores y cantidades se manejan en Cocina → 📦 Inventario.
