@@ -65,6 +65,16 @@ export const PRODUCTOS = {
     adiciones: ADICIONES_PAPAS,
     enLista: true,
   },
+  costipapa: {
+    nombre: "Costipapa",
+    corto: "Costipapa",
+    precio: 10000,
+    categoria: "🍟 Papas",
+    descripcion: "",
+    alias: ["costipapa", "costi papa", "costi", "costilla", "costillas", "costillita", "papa con costilla", "papas con costilla", "de costilla", "con costilla", "salchipapa de costilla"],
+    adiciones: ADICIONES_PAPAS,
+    enLista: true,
+  },
   salchipapa_doble: {
     nombre: "Salchipapa doble",
     corto: "Salchipapa doble",
