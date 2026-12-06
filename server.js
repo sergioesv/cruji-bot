@@ -4136,11 +4136,10 @@ app.get("/api/cocina", (req, res) => {
 });
 // ⚙️ Ajustes generales (clave de administrador)
 // ---------- Control de ventas ----------
-// El dueño ve cualquier fecha; el administrador solo el día de hoy (para el cuadre de caja)
-function rangoVentas(req, rol) {
+// Dueño y administrador ven cualquier fecha
+function rangoVentas(req) {
   const hoy = fechaBogota(ahora());
   const fecha = (t) => (/^\d{4}-\d{2}-\d{2}$/.test(String(t || "")) ? String(t) : "");
-  if (rol !== "super") return { desde: hoy, hasta: hoy };
   let desde = fecha(req.query.desde) || hoy, hasta = fecha(req.query.hasta) || desde;
   if (hasta < desde) [desde, hasta] = [hasta, desde];
   return { desde, hasta };
@@ -4148,13 +4147,13 @@ function rangoVentas(req, rol) {
 app.get("/api/ventas", (req, res) => {
   const rol = rolAdmin(req);
   if (!rol) return res.status(401).json({ error: "Clave incorrecta" });
-  const { desde, hasta } = rangoVentas(req, rol);
+  const { desde, hasta } = rangoVentas(req);
   res.json({ rol, hoy: fechaBogota(ahora()), ...resumenVentas(desde, hasta) });
 });
 app.get("/api/ventas.csv", (req, res) => {
   const rol = rolAdmin(req);
   if (!rol) return res.status(401).send("Clave incorrecta");
-  const { desde, hasta } = rangoVentas(req, rol);
+  const { desde, hasta } = rangoVentas(req);
   res.setHeader("Content-Type", "text/csv; charset=utf-8");
   res.setHeader("Content-Disposition", `attachment; filename="ventas-papayan-${desde}${hasta !== desde ? "-a-" + hasta : ""}.csv"`);
   res.send(csvVentas(desde, hasta));

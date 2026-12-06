@@ -204,7 +204,7 @@ function columnas(cont, puntos, etiqueta, tip) {
 const hora12 = (h) => `${h % 12 || 12}${h < 12 ? "am" : "pm"}`;
 
 function pintar() {
-  const d = datos, esSuper = d.rol === "super";
+  const d = datos, esSuper = true; // admin y dueño ven todas las fechas
   $("periodos").classList.toggle("oculto", !esSuper);
   $("soloHoy").classList.toggle("oculto", esSuper);
   if (esSuper) pintarPeriodos();
