@@ -68,6 +68,9 @@
   .cod-resumen b { color:var(--marca2); }
   .cod-pie { margin-top:14px; font-size:.75rem; color:var(--suave); }
   .cod-wa { display:flex; align-items:center; justify-content:center; gap:10px; padding:16px; border-radius:14px; background:#25d366; color:#06210f; font-size:1.1rem; font-weight:800; text-decoration:none; box-shadow:0 0 18px rgba(37,211,102,.45); }
+  .cod-qr img { width:200px; height:200px; background:#fff; padding:10px; border-radius:14px; display:block; margin:0 auto 10px; }
+  .cod-qr p { font-size:.9rem; }
+  .cod-wa.sec { background:transparent; color:#4ade80; border:1.5px solid rgba(34,197,94,.55); box-shadow:none; font-size:.95rem; padding:12px; }
   .cod-espera { margin:12px 0 0 !important; font-weight:700; color:var(--marca2) !important; }
   .cod-espera::before { content:""; display:inline-block; width:10px; height:10px; border-radius:50%; background:var(--marca2); margin-right:8px; animation:latido 1s infinite; }
   @keyframes latido { 50% { opacity:.25; } }
@@ -231,6 +234,10 @@
       <button class="grande" id="codOk">Confirmar y separar</button>
     </div>
     <div id="codModoWa" hidden>
+      <div class="cod-qr" id="codQr" hidden>
+        <img id="codQrImg" alt="Código QR para confirmar con WhatsApp">
+        <p>📱 Escanéalo con la cámara de tu celular: se abre WhatsApp con el mensaje listo, solo le das enviar.</p>
+      </div>
       <a class="cod-wa" id="codWa" target="_blank" rel="noopener">✅ Confirmar con WhatsApp</a>
       <p class="cod-espera" id="codEspera" hidden>Esperando tu mensaje…</p>
     </div>
@@ -394,8 +401,9 @@ function pintarPie() {
   const boton = (txt, href) => { const a = document.createElement("a"); a.textContent = txt; a.href = href; a.target = "_blank"; a.rel = "noopener"; bs.appendChild(a); };
   if (menu.enlaceMaps) boton("🗺️ Cómo llegar", menu.enlaceMaps);
   pintarResena();
-  const wa = menu.whatsapp ? menu.whatsapp.replace(/^57(?=\d{10}$)/, "") : "";
-  if (wa) boton("💬 Pedir por WhatsApp", "https://wa.me/57" + wa);
+  // WhatsApp de una persona del local (el del bot no toma pedidos: solo confirma números)
+  const wa = String(menu.telefono || "").replace(/\D/g, "").replace(/^57(?=\d{10}$)/, "");
+  if (wa.length === 10) boton("💬 Escríbenos", "https://wa.me/57" + wa);
 }
 
 // Tarjeta "Déjanos tu reseña" con el logo de Google y la calificación
@@ -514,7 +522,16 @@ function pedirCodigo(cuerpo, d) {
   clearInterval(vigia);
   if (porCliente) {
     $("codWa").href = `https://wa.me/${d.whatsapp}?text=${encodeURIComponent(d.frase)}`;
-    $("codEspera").hidden = true;
+    // En computador: QR para escanear con el celular (WhatsApp Web casi nadie lo tiene abierto)
+    const enPC = !matchMedia("(pointer: coarse)").matches;
+    $("codQr").hidden = !enPC;
+    $("codWa").classList.toggle("sec", enPC);
+    $("codWa").textContent = enPC ? "o abrir WhatsApp en este computador" : "✅ Confirmar con WhatsApp";
+    if (enPC) { $("codQrImg").src = "/api/qr/" + d.ref + "?t=" + Date.now(); $("codEspera").hidden = false; }
+    $("codTexto").textContent = enPC
+      ? `Confirma que el ${oculto} es tuyo enviando un mensaje desde ese WhatsApp.`
+      : $("codTexto").textContent;
+    $("codEspera").hidden = !enPC;
     $("codWa").onclick = () => { $("codEspera").hidden = false; };
     vigilarConfirmacion(d.ref);
   }

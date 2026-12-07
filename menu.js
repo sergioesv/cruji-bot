@@ -258,6 +258,11 @@ export const NEGOCIO = {
   enlacePago: "", // ⚠️ PENDIENTE: pega aquí tu enlace de pago Bre-B
   nombrePago: "Bre-B", // cómo se llama el botón: "Pagar con Bre-B"
   telefono: "3108443874", // número del local para llamar si hay una urgencia (el bot lo da a clientes que esperan)
+  // ---------- BOT DE WHATSAPP ----------
+  // false = el bot NO toma pedidos: informa (menú, precios, horario, ubicación) y manda a la página.
+  //         Si el cliente no puede usar la página, lo manda con la persona de abajo.  true = toma pedidos completos.
+  botTomaPedidos: false,
+  atiende: "Andrés", // quien contesta en el local (su WhatsApp es telefonoPublico)
   numerosPrueba: ["3105110497"], // celulares de prueba: SIEMPRE piden confirmar por WhatsApp (para probar el flujo completo)
 
   // ---------- PÁGINA WEB Y GOOGLE ----------
