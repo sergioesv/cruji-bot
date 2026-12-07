@@ -51,6 +51,25 @@
   label { display:block; margin:10px 0 4px; font-weight:600; }
   .barra { position:sticky; z-index:5; bottom:0; margin-bottom:22px; background:rgba(11,11,13,.96); border-top:1px solid var(--borde); padding:12px 16px calc(12px + env(safe-area-inset-bottom)); }
   .barra div { max-width:520px; margin:0 auto; }
+  .codigo-fondo { position:fixed; inset:0; z-index:50; background:rgba(0,0,0,.75); display:flex; align-items:center; justify-content:center; padding:16px; }
+  .codigo-fondo[hidden] { display:none; }
+  .codigo-caja { background:var(--tarjeta); border:1px solid var(--borde); border-radius:20px; padding:22px 18px 16px; width:100%; max-width:360px; text-align:center; box-shadow:0 20px 60px #000; }
+  .cod-icono { font-size:2.4rem; }
+  .codigo-caja h3 { margin:6px 0 4px; font-size:1.3rem; }
+  .codigo-caja p { color:var(--suave); margin:0 0 12px; line-height:1.4; }
+  #codInput { width:100%; box-sizing:border-box; font-size:2rem; letter-spacing:.6em; text-align:center; padding:12px 0 12px .6em; border-radius:14px; border:2px solid var(--marca); background:#0b0b0d; color:var(--tinta); font-weight:900; margin-bottom:8px; }
+  .cod-error { color:#ff8a8a !important; font-weight:700; min-height:1.2em; margin:0 0 8px !important; }
+  .cod-top { display:flex; justify-content:space-between; align-items:center; font-size:.8rem; color:var(--suave); font-weight:700; margin:-6px 0 12px; }
+  .cod-top .seguro { color:#8be39d; }
+  .cod-pasos { display:flex; gap:6px; margin-bottom:14px; }
+  .cod-pasos i { flex:1; height:4px; border-radius:4px; background:var(--marca); }
+  .cod-pasos i.no { background:#3a332d; }
+  .cod-resumen { display:flex; justify-content:space-between; background:#0b0b0d; border:1px solid var(--borde); border-radius:12px; padding:10px 12px; margin-bottom:14px; font-weight:700; text-align:left; }
+  .cod-resumen b { color:var(--marca2); }
+  .cod-pie { margin-top:14px; font-size:.75rem; color:var(--suave); }
+  .cod-links { margin-top:12px; color:var(--suave); font-size:.9rem; }
+  .cod-links button { background:none; border:none; color:var(--marca2); font-weight:700; cursor:pointer; padding:6px 2px; font-size:.9rem; }
+  .cod-links button:disabled { color:var(--suave); cursor:default; font-weight:600; }
   .grande { width:100%; padding:16px; border:none; border-radius:14px; background:linear-gradient(90deg,var(--marca),#ff3d00); color:#fff; font-size:1.15rem; font-weight:800; cursor:pointer; box-shadow:0 0 18px rgba(255,106,0,.6); }
   .grande:disabled { background:#3a332d; color:#888; box-shadow:none; }
   .falta { border-radius:14px; animation:falta 1.6s ease-out; }
@@ -152,6 +171,21 @@
   <div>
     <p class="error" id="error"></p>
     <button class="grande" id="separar" disabled>Separar mi pedido</button>
+  </div>
+</div>
+
+<div class="codigo-fondo" id="codFondo" hidden>
+  <div class="codigo-caja" role="dialog" aria-modal="true" aria-labelledby="codTitulo">
+    <div class="cod-top"><span class="seguro">🔒 Verificación segura</span><span>Paso 2 de 2</span></div>
+    <div class="cod-pasos"><i></i><i></i></div>
+    <div class="cod-resumen"><span id="codPedido">Tu pedido</span><b id="codTotal"></b></div>
+    <h3 id="codTitulo">Ingresa el código</h3>
+    <p id="codTexto"></p>
+    <input id="codInput" inputmode="numeric" autocomplete="one-time-code" maxlength="4" placeholder="• • • •" aria-label="Código de 4 números">
+    <p class="cod-error" id="codError"></p>
+    <button class="grande" id="codOk">Confirmar y separar</button>
+    <div class="cod-links"><button type="button" id="codOtro">Reenviar código</button> · <button type="button" id="codCambiar">Cambiar número</button></div>
+    <div class="cod-pie">Solo se pide la primera vez con este número. Pagas al recoger.</div>
   </div>
 </div>
 
@@ -415,7 +449,68 @@ function quitarAviso(el) { const m = el.nextElementSibling; if (m && m.classList
 $("nombre").addEventListener("input", () => quitarAviso($("nombre")));
 $("telefono").addEventListener("input", () => quitarAviso($("telefono")));
 
+// 🔐 Celular nuevo: llega un código por WhatsApp, se escribe y se separa (solo la primera vez)
+let pendiente = null; // el pedido que espera el código
+function pedirCodigo(cuerpo, d) {
+  pendiente = cuerpo;
+  const tel = cuerpo.telefono.replace(/\D/g, "").slice(-10).replace(/(\d{3})(\d{3})(\d{4})/, "$1 $2 $3");
+  const oculto = "••• ••• " + tel.slice(-4);
+  $("codTexto").textContent = `Enviamos un código de 4 dígitos a tu WhatsApp ${oculto}. Vence en ${d.minutos || 10} minutos.`;
+  const total = totalTxt;
+  const n = (cuerpo.items || []).reduce((a, i) => a + (i.cantidad || 0), 0);
+  $("codPedido").textContent = `Papayán · ${n} producto${n === 1 ? "" : "s"}`;
+  $("codTotal").textContent = total;
+  esperarReenvio();
+  $("codError").textContent = ""; $("codInput").value = "";
+  $("codFondo").hidden = false;
+  setTimeout(() => $("codInput").focus(), 50);
+}
+async function enviarPedido(cuerpo) {
+  const r = await fetch("/api/separar", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(cuerpo) });
+  return { r, d: await r.json().catch(() => ({})) };
+}
+function separado(cuerpo, d) {
+  localStorage.setItem("nombre", cuerpo.nombre);
+  localStorage.setItem("telefono", cuerpo.telefono);
+  localStorage.setItem("pedido", d.token);
+  mostrarEstado(d.token, d);
+}
+async function confirmarCodigo() {
+  const codigo = $("codInput").value.replace(/\D/g, "");
+  if (codigo.length !== 4) { $("codError").textContent = "Escribe los 4 números."; return; }
+  $("codOk").disabled = true; $("codOk").textContent = "Revisando…";
+  try {
+    const { r, d } = await enviarPedido({ ...pendiente, codigo });
+    if (!r.ok) {
+      if (!d.codigoMalo) { $("codFondo").hidden = true; $("error").textContent = d.error || "No se pudo separar."; if (d.cupos) { menu.cupos = d.cupos; pintarLlegada(); } actualizarBoton(); return; }
+      $("codError").textContent = d.error; $("codInput").select(); if (navigator.vibrate) navigator.vibrate(80); return;
+    }
+    $("codFondo").hidden = true;
+    separado(pendiente, d);
+  } catch (_) { $("codError").textContent = "Sin internet. Intenta otra vez."; }
+  finally { $("codOk").disabled = false; $("codOk").textContent = "Confirmar y separar"; }
+}
+$("codOk").onclick = confirmarCodigo;
+$("codInput").oninput = () => { $("codInput").value = $("codInput").value.replace(/\D/g, "").slice(0, 4); $("codError").textContent = ""; if ($("codInput").value.length === 4) confirmarCodigo(); };
+// Como en las pasarelas: "Reenviar código" se activa a los 30 segundos
+let reloj = null;
+function esperarReenvio() {
+  clearInterval(reloj); let s = 30; const b = $("codOtro");
+  const pinta = () => { b.disabled = s > 0; b.textContent = s > 0 ? `Reenviar en ${s} s` : "Reenviar código"; };
+  pinta(); reloj = setInterval(() => { s--; pinta(); if (s <= 0) clearInterval(reloj); }, 1000);
+}
+$("codOtro").onclick = async () => {
+  const { r, d } = await enviarPedido({ ...pendiente, reenviar: true }).catch(() => ({ r: { ok: false }, d: {} }));
+  if (!r.ok) { $("codError").textContent = d.error || "No se pudo reenviar. Intenta en un momento."; return; }
+  if (d.token) { $("codFondo").hidden = true; return separado(pendiente, d); }
+  pedirCodigo(pendiente, d);
+  $("codError").textContent = "✅ Te enviamos un código nuevo.";
+};
+$("codCambiar").onclick = () => { $("codFondo").hidden = true; actualizarBoton(); $("telefono").focus(); };
+
+let totalTxt = "";
 $("separar").onclick = async () => {
+  totalTxt = ($("separar").textContent.match(/\$[\s\u00a0]*[\d.]+/) || [""])[0];
   $("error").textContent = "";
   if (!total().n) return senalar($("productos"), "👆 Elige qué quieres", $("tituloProductos"));
   if (llegaEn == null) return senalar($("llegada"), "👆 Elige en cuánto llegas", $("tituloLlegada"));
@@ -427,16 +522,14 @@ $("separar").onclick = async () => {
   $("separar").disabled = true;
   $("separar").textContent = "Separando…";
   try {
-    const r = await fetch("/api/separar", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ nombre, telefono, llegaEn, items, notas, sitioWeb: $("sitioWeb").value }) });
-    const d = await r.json();
+    const cuerpo = { nombre, telefono, llegaEn, items, notas, sitioWeb: $("sitioWeb").value };
+    const { r, d } = await enviarPedido(cuerpo);
     if (!r.ok) {
       if (d.cupos) { menu.cupos = d.cupos; pintarLlegada(); }
       throw new Error(d.error || "No se pudo separar. Intenta otra vez.");
     }
-    localStorage.setItem("nombre", nombre);
-    localStorage.setItem("telefono", telefono);
-    localStorage.setItem("pedido", d.token);
-    mostrarEstado(d.token, d);
+    if (d.necesitaCodigo) { pedirCodigo(cuerpo, d); actualizarBoton(); return; }
+    separado(cuerpo, d);
   } catch (e) {
     $("error").textContent = e.message;
     actualizarBoton();
