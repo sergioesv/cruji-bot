@@ -232,6 +232,16 @@ function pitar(veces = 2, frec = 880) {
   } catch (_) {}
 }
 
+// Pantalla siempre prendida mientras /cocina está abierta (tablet o celular fijo en el local)
+let candado = null;
+async function pantallaPrendida() {
+  try { if ("wakeLock" in navigator && !document.hidden && !candado) { candado = await navigator.wakeLock.request("screen"); candado.addEventListener("release", () => (candado = null)); } } catch (_) {}
+}
+document.addEventListener("visibilitychange", pantallaPrendida);
+// El navegador solo deja sonar y mantener la pantalla prendida después del primer toque
+document.addEventListener("pointerdown", () => { pantallaPrendida(); try { new AudioContext().resume(); } catch (_) {} }, { once: true });
+pantallaPrendida();
+
 // ---------- Pestañas ----------
 // Cola y Caja siempre a la vista; Inventario y Gastos van en el menú ⋮ (la cocina se enfoca en vender)
 const EN_MENU = { inv: "📦 Inventario", gas: "💸 Gastos" };
