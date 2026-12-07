@@ -101,7 +101,7 @@
     <h2>💸 Gastos, entradas y ganancia</h2>
     <div id="ganancia"></div>
     <div id="gCats" style="margin-top:10px"></div>
-    <button class="mas" id="gAbrir">＋ Anotar un gasto o una entrada de plata</button>
+    <div class="fechas" id="gBotones"><button class="b b-gris" id="gAbrir">➖ Anotar gasto</button><button class="b b-gris" id="gAbrirEnt">💰 Entrada de dinero</button></div>
     <div id="gForm" class="oculto gform">
       <select id="gTipo"><option value="gasto">➖ Salió plata (gasto o compra)</option><option value="ingreso">➕ Entró plata (que no es venta)</option></select>
       <div class="dos"><input type="date" id="gFecha"><select id="gCat"></select></div>
@@ -360,12 +360,14 @@ function opcionesMov() {
   for (const [k, v] of Object.entries(cats)) sel.appendChild(new Option(`${v.emoji} ${v.nombre}${ing && !v.ganancia ? " (no es ganancia)" : ""}`, k));
   $("gPago").options[0].text = ing ? "📲 Transferencia / otra cuenta" : "📲 Transferencia / otra plata";
   $("gPago").options[1].text = ing ? "💵 Entró a la caja" : "💵 Plata de la caja";
-  $("gQue").placeholder = ing ? "¿De qué es? Ej: base del día, aceite usado" : "¿Qué? Ej: 3 kg de papa, recibo de la luz";
+  $("gQue").placeholder = ing ? "¿De qué es? Ej: aporte de Juan para compras" : "¿Qué? Ej: 3 kg de papa, recibo de la luz";
 }
 $("gTipo").onchange = opcionesMov;
 $("gCat").onchange = () => { const ing = $("gTipo").value === "ingreso"; const v = (ing ? datos.categoriasIngreso : datos.categoriasGasto)[$("gCat").value]; $("gQue").placeholder = v ? "Ej: " + v.ejemplos : "¿Qué?"; };
-$("gAbrir").onclick = () => { $("gForm").classList.remove("oculto"); $("gAbrir").classList.add("oculto"); $("gFecha").value = datos.hasta < datos.hoy ? datos.hasta : datos.hoy; $("gFecha").max = datos.hoy; $("gCat").focus(); };
-$("gCerrar").onclick = () => { $("gForm").classList.add("oculto"); $("gAbrir").classList.remove("oculto"); };
+$("gAbrirEnt").onclick = () => { $("gTipo").value = "ingreso"; opcionesMov(); abrirMov(); };
+$("gAbrir").onclick = () => { $("gTipo").value = "gasto"; opcionesMov(); abrirMov(); };
+const abrirMov = () => { $("gForm").classList.remove("oculto"); $("gBotones").classList.add("oculto"); $("gFecha").value = datos.hasta < datos.hoy ? datos.hasta : datos.hoy; $("gFecha").max = datos.hoy; $("gCat").focus(); };
+$("gCerrar").onclick = () => { $("gForm").classList.add("oculto"); $("gBotones").classList.remove("oculto"); };
 $("gValor").oninput = () => { const n = $("gValor").value.replace(/[^\d]/g, ""); $("gValor").value = n ? Number(n).toLocaleString("es-CO") : ""; };
 $("gGuardar").onclick = async () => {
   const cuerpo = { tipo: $("gTipo").value, fecha: $("gFecha").value, cat: $("gCat").value, que: $("gQue").value, valor: $("gValor").value.replace(/[^\d]/g, ""), pago: $("gPago").value };
