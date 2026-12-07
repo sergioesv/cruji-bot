@@ -564,6 +564,8 @@ function vigilarConfirmacion(ref) {
       if (!d.verificado || separando) return;
       clearInterval(vigia); separando = true;
       $("codEspera").hidden = false; $("codEspera").textContent = "¡Confirmado! Separando tu pedido…";
+      // Lo normal: el servidor ya lo separó al llegar el mensaje
+      if (d.token) { $("codFondo").hidden = true; return separado(pendiente, d); }
       const { r, d: p } = await enviarPedido(pendiente);
       $("codFondo").hidden = true;
       if (r.ok && p.token) separado(pendiente, p);
@@ -778,6 +780,9 @@ $("otroPedido").onclick = (e) => {
   cargar();
 };
 
+// Link del WhatsApp (?pedido=…): abre directo el pedido, aunque se haya cerrado la página
+const delLink = new URLSearchParams(location.search).get("pedido");
+if (delLink && /^[a-f0-9]{16,40}$/.test(delLink)) { localStorage.setItem("pedido", delLink); history.replaceState(null, "", location.pathname); }
 const guardado = localStorage.getItem("pedido");
 if (guardado) mostrarEstado(guardado);
 cargar().catch(() => { $("productos").textContent = "No pude cargar el menú. Recarga la página."; });

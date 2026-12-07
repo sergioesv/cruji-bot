@@ -3686,6 +3686,26 @@ async function mandarCodigo(tel, { nuevo = false } = {}) {
   codigos.delete(tel);
   return { ok: false, por: "" };
 }
+// Al confirmar, el pedido se separa aquí mismo (no depende de que la página siga abierta) y se le manda el link
+const tokenPorRef = new Map(); // ref → token del pedido ya separado
+async function confirmarYSeparar(tel, x, aQuien) {
+  const espera = x.pedido;
+  marcarVerificado(tel);
+  let token = "";
+  if (espera) {
+    const r = crearSeparado(espera.body, espera.ip, { sinCodigo: true });
+    if (!r.error) {
+      token = r.separado.token;
+      anotarCelular(r.separado, "pedidos");
+      if (x.ref) tokenPorRef.set(x.ref, token);
+      if (tokenPorRef.size > 5000) tokenPorRef.delete(tokenPorRef.keys().next().value);
+    } else console.log(`🔐 ${tel} confirmó pero no se pudo separar: ${r.error}`);
+  }
+  const link = urlPublica ? `${urlPublica}/${token ? `?pedido=${token}` : ""}` : "";
+  await enviarTexto(aQuien, token
+    ? `✅ ¡Listo! Tu pedido quedó separado 🍟\n\nMíralo aquí 👇\n${link}`
+    : `✅ ¡Listo! Número confirmado.${link ? `\n\nToca aquí para terminar tu pedido 👇\n${link}` : ""}`);
+}
 // Llega "Confirmo mi pedido en Papayán 🔐 1234": si es del mismo número que puso en la página, queda verificado
 async function confirmoCelular(num, texto) {
   if (texto.length > 120 || !/confirmo/i.test(texto)) return false;
@@ -3693,9 +3713,8 @@ async function confirmoCelular(num, texto) {
   if (!dado) return false;
   const c = codigos.get(num);
   if (c && ahora() <= c.expira && c.codigo === dado) {
-    marcarVerificado(num);
     console.log(`🔐 ${num} confirmó su número por WhatsApp`);
-    await enviarTexto(num, `✅ ¡Listo! Número confirmado.\nVuelve a la página: tu pedido ya quedó separado 🍟`);
+    await confirmarYSeparar(num, c, num);
     return true;
   }
   // WhatsApp a veces oculta el número y manda un ID anónimo ("CO.123…"): no se puede comparar el número,
@@ -3703,10 +3722,9 @@ async function confirmoCelular(num, texto) {
   if (!/^\d+$/.test(num)) {
     for (const [tel, x] of codigos) {
       if (x.codigo === dado && ahora() <= x.expira) {
-        marcarVerificado(tel);
-        celulares[tel].whatsappOculto = num;
         console.log(`🔐 ${tel} confirmó desde un WhatsApp con número oculto (${num})`);
-        await enviarTexto(num, `✅ ¡Listo! Número confirmado.\nVuelve a la página: tu pedido ya quedó separado 🍟`);
+        await confirmarYSeparar(tel, x, num);
+        celulares[tel].whatsappOculto = num;
         return true;
       }
     }
@@ -4526,7 +4544,14 @@ app.post("/api/separar", async (req, res) => {
     if (!envio.ok) {
       console.log(`🔐 Sin forma de mandar el código a ${r.tel}: el pedido pasa sin verificar`);
       r = crearSeparado(req.body, req.ip, { sinCodigo: true });
-    } else return res.json({ necesitaCodigo: true, enviado: envio.ok, por: envio.por || "", ref: envio.ref || "", frase: envio.frase || "", whatsapp: WHATSAPP_BOT, minutos: MIN_CODIGO });
+    } else {
+      if (envio.por === "cliente") {
+        const x = codigos.get(r.tel);
+        const { codigo, reenviar, ...body } = req.body || {};
+        if (x) x.pedido = { body, ip: req.ip };
+      }
+      return res.json({ necesitaCodigo: true, enviado: envio.ok, por: envio.por || "", ref: envio.ref || "", frase: envio.frase || "", whatsapp: WHATSAPP_BOT, minutos: MIN_CODIGO });
+    }
   }
   if (r.error) return res.status(400).json({ error: r.error, codigoMalo: r.codigoMalo || false });
   recientes.push(t);
@@ -4539,7 +4564,9 @@ app.post("/api/separar", async (req, res) => {
 app.get("/api/verificacion/:ref", (req, res) => {
   const tel = refsCodigo.get(String(req.params.ref));
   if (!tel) return res.status(404).json({ verificado: false });
-  res.json({ verificado: !!celulares[tel]?.verificado });
+  const token = tokenPorRef.get(String(req.params.ref));
+  const s = token && separados.find((x) => x.token === token);
+  res.json({ verificado: !!celulares[tel]?.verificado, ...(s ? { token, ...estadoPublico(s) } : {}) });
 });
 app.get("/api/separado/:token", (req, res) => {
   const s = separados.find((x) => x.token === String(req.params.token));
