@@ -3352,6 +3352,10 @@ function crearSeparado(body, ip) {
     };
   }
 
+  if (celulares[tel]?.bloqueado) {
+    console.log(`📵 Pedido de la página rechazado: ${tel} está bloqueado`);
+    return { error: "Por ahora no podemos recibir tu pedido por la página 🙏 Escríbenos por WhatsApp o ven al local y te atendemos." };
+  }
   const activosMios = separados.filter((s) => separadoActivo(s) && s.telefono === tel);
   if (activosMios.length >= MAX_ACTIVOS_POR_PERSONA)
     return { error: "Ya tienes pedidos separados pendientes. Recógelos primero o escríbenos por WhatsApp." };
@@ -3585,6 +3589,34 @@ function botonesSeparado(s) {
   return [];
 }
 
+// ======================= 📵 HISTORIAL POR CELULAR (pedidos de la página) =======================
+// Cuántas veces pidió, recogió, no vino o canceló. Quien no viene varias veces queda bloqueado para separar por la página
+// (puede seguir pidiendo por WhatsApp o en el local). Se ve y se cambia en /admin → 🏪 Local.
+let celulares = {}; // "573001234567" → { nombre, pedidos, recogidos, noVino, cancelados, ultimo, bloqueado, porque, cuando }
+const BLOQUEO_NO_VINO = 2; // a las 2 veces que no viene (si no ha recogido más de lo que ha fallado)
+function anotarCelular(s, que) {
+  const tel = s?.telefono;
+  if (!tel || s.origen === "caja" || s.origen === "whatsapp") return;
+  const c = (celulares[tel] ||= { nombre: "", pedidos: 0, recogidos: 0, noVino: 0, cancelados: 0, ultimo: 0, bloqueado: false, porque: "" });
+  if (s.nombre) c.nombre = s.nombre;
+  c.ultimo = ahora();
+  c[que] = (c[que] || 0) + 1;
+  if (que === "noVino" && !c.bloqueado && c.noVino >= BLOQUEO_NO_VINO && c.noVino > c.recogidos) {
+    c.bloqueado = true;
+    c.porque = "auto";
+    c.cuando = ahora();
+    console.log(`📵 ${tel} bloqueado solo: no vino ${c.noVino} veces`);
+    avisarEquipo(`📵 ${c.nombre || "Un cliente"} (wa.me/${tel}) quedó bloqueado en la página: separó y no vino ${c.noVino} veces. Puede seguir pidiendo por WhatsApp o en el local. Para desbloquearlo: /admin → 🏪 Local.`).catch(() => {});
+  }
+  guardarEstado();
+}
+const normalizarCel = (t) => { const d = soloDigitos(t); return d.length === 10 ? "57" + d : d; };
+function verCelulares() {
+  return Object.entries(celulares)
+    .map(([tel, c]) => ({ tel, ...c }))
+    .sort((a, b) => (b.bloqueado - a.bloqueado) || (b.noVino - a.noVino) || (b.ultimo - a.ultimo));
+}
+
 // Comandos de cocina (/listo, /salio, /entregado, /cancelar, /visto) cuando el número es de un separado web
 async function comandoSeparado(cmd, arg, responderA) {
   if (cmd === "visto" || cmd === "luz") {
@@ -3602,13 +3634,17 @@ async function comandoSeparado(cmd, arg, responderA) {
     return responderA(s.origen === "caja" ? `✅ #${s.codigo} ${s.nombre} listo.` : `✅ Separado #${s.codigo} listo. ${s.nombre} lo ve en la página.`, botonesSeparado(s));
   }
   if (cmd === "entregado") {
+    if (s.estado !== "entregado") anotarCelular(s, "recogidos");
     s.estado = "entregado";
     return responderA(`🤝 Separado #${s.codigo} entregado.`);
   }
   if (cmd === "cancelar") {
+    const yaCerrado = s.estado === "cancelado";
     s.estado = "cancelado";
     devolverInventario(s);
     s.motivo = resto.join(" ").trim();
+    if (!yaCerrado) anotarCelular(s, s.motivo === "novino" ? "noVino" : "cancelados");
+    if (s.motivo === "novino") return responderA(`🚫 #${s.codigo} ${s.nombre}: no vino. Queda anotado en su celular.`);
     return responderA(s.origen === "caja" ? `❌ #${s.codigo} ${s.nombre} cancelado.` : `❌ Separado #${s.codigo} cancelado. ${s.nombre} lo ve en la página (wa.me/${s.telefono} si quieres avisarle).`);
   }
   return false;
@@ -3903,6 +3939,7 @@ function guardarEstado() {
       motivoCierre,
       abiertoHasta,
       productosEditados,
+      celulares,
       agotadosAuto: [...agotadosAuto],
       sabores,
       inventario,
@@ -4189,6 +4226,7 @@ function cargarEstado() {
     if (e.code !== "ENOENT") console.error("No pude leer el estado guardado (arranca vacío):", e.message);
     return;
   }
+  if (d.celulares && typeof d.celulares === "object") celulares = d.celulares;
   if (d.productosEditados && typeof d.productosEditados === "object") {
     productosEditados = d.productosEditados;
     aplicarProductos(); // antes de leer inventario y agotados (nombran productos nuevos)
@@ -4351,6 +4389,7 @@ app.post("/api/separar", (req, res) => {
   if (r.error) return res.status(400).json({ error: r.error });
   recientes.push(t);
   separadosPorIp.set(req.ip, recientes);
+  anotarCelular(r.separado, "pedidos");
   if (separadosPorIp.size > 5000) separadosPorIp.clear();
   res.json({ token: r.separado.token, ...estadoPublico(r.separado) });
 });
@@ -4450,6 +4489,25 @@ app.post("/api/ajustes", (req, res) => {
   const error = cambiarAjustes(req.body || {}, rol);
   if (error) return res.status(400).json({ error });
   res.json(verAjustes(rol));
+});
+// 📵 Celulares: historial de la página y bloqueo
+app.get("/api/celulares", (req, res) => {
+  if (!rolAdmin(req)) return res.status(401).json({ error: "Clave incorrecta" });
+  res.json({ celulares: verCelulares(), bloqueoNoVino: BLOQUEO_NO_VINO });
+});
+app.post("/api/celulares", (req, res) => {
+  const rol = rolAdmin(req);
+  if (!rol) return res.status(401).json({ error: "Clave incorrecta" });
+  const tel = normalizarCel(req.body?.tel);
+  if (!/^57\d{10}$/.test(tel)) return res.status(400).json({ error: "Escribe el celular (10 números)." });
+  const c = (celulares[tel] ||= { nombre: "", pedidos: 0, recogidos: 0, noVino: 0, cancelados: 0, ultimo: ahora(), bloqueado: false, porque: "" });
+  c.bloqueado = req.body?.bloqueado === true;
+  c.porque = c.bloqueado ? "admin" : "";
+  c.cuando = ahora();
+  if (!c.bloqueado) c.noVino = 0; // desbloquear le da otra oportunidad
+  console.log(`📵 ${tel} ${c.bloqueado ? "bloqueado" : "desbloqueado"} por ${rol}`);
+  guardarEstado();
+  res.json({ ok: true, celulares: verCelulares(), bloqueoNoVino: BLOQUEO_NO_VINO });
 });
 // 🍟 Productos: el admin y el dueño agregan, cambian precios, marcan "solo caja" u ocultan
 app.get("/api/productos", (req, res) => {
@@ -4570,11 +4628,11 @@ app.post("/api/cocina/:codigo/:accion", async (req, res) => {
     guardarEstado();
     return res.json({ ok: true });
   }
-  const comando = { listo: "listo", salio: "salio", salioigual: "salio", entregado: "entregado", cancelar: "cancelar", pagook: "pagook", pagomal: "pagomal" }[accion];
+  const comando = { listo: "listo", salio: "salio", salioigual: "salio", entregado: "entregado", cancelar: "cancelar", novino: "cancelar", pagook: "pagook", pagomal: "pagomal" }[accion];
   if (!comando) return res.status(400).json({ error: "Acción desconocida" });
   const respuestas = [];
   try {
-    await comandoEquipo(null, `/${comando} ${codigo}${accion === "salioigual" ? " si" : ""}`, async (msg) => respuestas.push(msg));
+    await comandoEquipo(null, `/${comando} ${codigo}${accion === "salioigual" ? " si" : accion === "novino" ? " novino" : ""}`, async (msg) => respuestas.push(msg));
   } catch (e) {
     return res.status(500).json({ error: e.message });
   }

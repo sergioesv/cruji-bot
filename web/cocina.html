@@ -454,6 +454,8 @@ function tarjeta(s, turno) {
       boton("📲 Pagó", "b-gris", () => accion(s.codigo, "cobrado_transferencia"));
     }
     boton("✏️ Agregar o corregir", "b-gris", () => empezarAgregar(s));
+    // Separado de la página que nunca llegó: queda anotado en su celular (a las 2 veces se bloquea para separar)
+    if (s.origen === "web") boton("🚫 No vino", "b-gris", () => accion(s.codigo, "novino", `¿${s.nombre} no vino por el #${s.codigo}? Queda anotado en su celular; si le pasa 2 veces, ya no podrá separar por la página.`));
     boton("❌", "b-cancelar", () => accion(s.codigo, "cancelar", `¿Cancelar el #${s.codigo}?`));
   }
   t.appendChild(bs);
