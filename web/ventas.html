@@ -71,6 +71,7 @@
   .gform { background:#1a1a1a; border-radius:12px; padding:10px; margin-top:8px; }
   .gform input, .gform select { width:100%; box-sizing:border-box; margin-top:6px; padding:10px; border-radius:8px; border:1px solid #3a3a3a; background:#111; color:#fff; font-size:.95rem; color-scheme:dark; }
   .gform .dos { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+  tr.entrada td.num { color:#8be39d; }
   .borrar { background:none; border:none; color:#888; cursor:pointer; font-size:1rem; padding:0 4px; }
   .oculto { display:none !important; }
 </style>
@@ -97,19 +98,20 @@
   </section>
 
   <section>
-    <h2>💸 Gastos y ganancia</h2>
+    <h2>💸 Gastos, entradas y ganancia</h2>
     <div id="ganancia"></div>
     <div id="gCats" style="margin-top:10px"></div>
-    <button class="mas" id="gAbrir">＋ Anotar un gasto o compra</button>
+    <button class="mas" id="gAbrir">＋ Anotar un gasto o una entrada de plata</button>
     <div id="gForm" class="oculto gform">
+      <select id="gTipo"><option value="gasto">➖ Salió plata (gasto o compra)</option><option value="ingreso">➕ Entró plata (que no es venta)</option></select>
       <div class="dos"><input type="date" id="gFecha"><select id="gCat"></select></div>
       <input id="gQue" placeholder="¿Qué? Ej: 3 kg de papa, recibo de la luz" maxlength="80" autocomplete="off">
       <div class="dos"><input id="gValor" placeholder="Valor. Ej: 20000" inputmode="numeric" autocomplete="off">
-        <select id="gPago"><option value="otro">📲 Transferencia / otra plata</option><option value="caja">💵 Plata de la caja</option></select></div>
+        <select id="gPago"><option value="otro"></option><option value="caja"></option></select></div>
       <div class="fechas" style="margin-top:8px"><button class="b b-verde" id="gGuardar">Guardar</button><button class="b b-gris" id="gCerrar">Cancelar</button></div>
     </div>
     <div id="gLista" style="margin-top:10px"></div>
-    <div class="fechas"><a class="b b-gris" id="csvGastos" style="text-decoration:none">⬇️ Gastos para Excel</a></div>
+    <div class="fechas"><a class="b b-gris" id="csvGastos" style="text-decoration:none">⬇️ Gastos y entradas para Excel</a></div>
   </section>
 
   <section>
@@ -254,11 +256,10 @@ function pintar() {
     const g = d.porMetodo[k];
     if (g || k !== "sin_dato") tile(METODOS[k], pesos(g?.plata), `${g?.pedidos || 0} pedido(s)`);
   }
-  const G = d.gastos;
-  if (G.deCaja) {
-    tile("💸 Gastos pagados con la caja", "−" + pesos(G.deCaja), "anotados como 'plata de la caja'");
-    tile("🟰 Efectivo que debe haber", pesos((d.porMetodo.efectivo?.plata || 0) - G.deCaja), "efectivo cobrado − gastos de la caja");
-  }
+  const G = d.gastos, I = G.ingresos;
+  if (I.aCaja) tile("➕ Entradas a la caja", "+" + pesos(I.aCaja), "base, aportes… (no son ventas)");
+  if (G.deCaja) tile("💸 Gastos pagados con la caja", "−" + pesos(G.deCaja), "anotados como 'plata de la caja'");
+  if (G.deCaja || I.aCaja) tile("🟰 Efectivo que debe haber", pesos((d.porMetodo.efectivo?.plata || 0) + I.aCaja - G.deCaja), "efectivo cobrado" + (I.aCaja ? " + entradas" : "") + (G.deCaja ? " − gastos de la caja" : ""));
   if (d.domicilios) tile("🛵 Cobrado en domicilios", pesos(d.domicilios), "va en el total");
   tile("❌ Cancelados", pesos(d.canceladas.plata), `${d.canceladas.pedidos} pedido(s) · no cuentan`);
 
@@ -303,8 +304,9 @@ function pintar() {
 
 // ---------- 💸 Gastos y ganancia ----------
 function pintarGastos() {
-  const d = datos, G = d.gastos, C = d.categoriasGasto;
-  const comida = d.plata - G.costo, ganancia = d.plata - G.total;
+  const d = datos, G = d.gastos, I = G.ingresos, CI = d.categoriasIngreso;
+  const C = d.categoriasGasto, catDe = (x) => (x.tipo === "ingreso" ? CI : C)[x.cat];
+  const comida = d.plata - G.costo, ganancia = d.plata + I.ganancia - G.total;
   const g = $("ganancia"); g.innerHTML = "";
   const cuenta = el("div", "cuenta");
   const linea = (t, v, cls, sub) => { cuenta.append(el("div", cls || "", t), el("div", "r " + (cls || ""), v)); if (sub) cuenta.appendChild(el("div", "sub", sub)); };
@@ -314,8 +316,13 @@ function pintarGastos() {
   linea("− Materia prima y empaques", "−" + pesos(G.costo));
   linea("= Lo que deja la comida", signo(comida), "tot " + (comida < 0 ? "neg" : ""), "Es lo que queda después de pagar lo que se usó para hacer la comida" + pct(comida));
   linea("− Otros gastos (arriendo, nómina, servicios…)", "−" + pesos(G.total - G.costo));
+  if (I.ganancia) linea("+ Otros ingresos (aceite usado, reciclaje…)", "+" + pesos(I.ganancia));
   linea("= Ganancia", signo(ganancia), "tot grande " + (ganancia < 0 ? "neg" : "pos"), pct(ganancia).replace(/^ \(|\)$/g, ""));
   g.appendChild(cuenta);
+  if (I.total > I.ganancia) {
+    const no = Object.entries(I.porCat).filter(([k]) => !CI[k].ganancia).map(([k, v]) => `${CI[k].emoji} ${CI[k].nombre.toLowerCase()} ${pesos(v.total)}`);
+    g.appendChild(el("p", "ayuda", `También entraron ${pesos(I.total - I.ganancia)} que no son ganancia (${no.join(", ")}): cuentan en la caja, no aquí.`));
+  }
   if (!G.lista.length) g.appendChild(el("p", "ayuda", "Todavía no hay gastos anotados en estas fechas. El equipo los anota en 🍳 Cocina → 💸 Gastos, o aquí abajo. Mientras no se anoten, la ganancia sale igual a las ventas."));
   else if (d.desde !== d.hasta) g.appendChild(el("p", "ayuda", "Ojo: si el arriendo o la nómina se pagan una vez al mes, mira la ganancia del mes completo, no de un solo día."));
 
@@ -324,14 +331,15 @@ function pintarGastos() {
   for (const [k, v] of lista) cats.appendChild(fila(`${C[k].emoji} ${C[k].nombre}`, v.total, G.total, pesos(v.total), `${v.cuantos} · ${Math.round(100 * v.total / (G.total || 1))}%`));
 
   const gl = $("gLista"); gl.innerHTML = "";
-  if (G.lista.length) {
+  if (G.movimientos.length) {
     const t = el("table"); t.innerHTML = "<thead><tr><th>Fecha</th><th>Qué</th><th class='num'>Valor</th><th></th></tr></thead>";
     const tb = el("tbody");
-    for (const x of G.lista) {
-      const tr = el("tr");
+    for (const x of G.movimientos) {
+      const ing = x.tipo === "ingreso", cx = catDe(x);
+      const tr = el("tr", ing ? "entrada" : "");
       tr.appendChild(el("td", null, new Date(x.fecha + "T17:00:00Z").toLocaleDateString("es-CO", { day: "numeric", month: "short", timeZone: "America/Bogota" })));
-      const c = el("td", null, x.que); c.appendChild(el("div", "det", `${C[x.cat].emoji} ${C[x.cat].nombre} · ${x.pago === "caja" ? "💵 de la caja" : "📲 otra plata"} · anotó ${x.quien === "equipo" ? "el equipo" : x.quien === "super" ? "el dueño" : "el admin"}`)); tr.appendChild(c);
-      tr.appendChild(el("td", "num", pesos(x.valor)));
+      const c = el("td", null, x.que); c.appendChild(el("div", "det", `${cx.emoji} ${cx.nombre} · ${x.pago === "caja" ? (ing ? "💵 entró a la caja" : "💵 de la caja") : ing ? "📲 a otra cuenta" : "📲 otra plata"} · anotó ${x.quien === "equipo" ? "el equipo" : x.quien === "super" ? "el dueño" : "el admin"}`)); tr.appendChild(c);
+      tr.appendChild(el("td", "num", (ing ? "+" : "−") + pesos(x.valor)));
       const td = el("td"), b = el("button", "borrar", "🗑"); b.title = "Borrar";
       b.onclick = async () => {
         if (!confirm(`¿Borrar "${x.que}" por ${pesos(x.valor)}?`)) return;
@@ -343,19 +351,25 @@ function pintarGastos() {
     t.appendChild(tb); gl.appendChild(t);
   }
   $("csvGastos").href = `/api/gastos.csv?clave=${encodeURIComponent(clave)}&desde=${d.desde}&hasta=${d.hasta}`;
-  const sel = $("gCat");
-  if (!sel.options.length) {
-    sel.appendChild(new Option("Tipo de gasto…", ""));
-    for (const [k, v] of Object.entries(C)) sel.appendChild(new Option(`${v.emoji} ${v.nombre}`, k));
-  }
+  if (!$("gCat").options.length) opcionesMov();
 }
-$("gCat").onchange = () => { const v = datos.categoriasGasto[$("gCat").value]; $("gQue").placeholder = v ? "Ej: " + v.ejemplos : "¿Qué?"; };
+// El formulario cambia según si salió o entró plata
+function opcionesMov() {
+  const ing = $("gTipo").value === "ingreso", cats = ing ? datos.categoriasIngreso : datos.categoriasGasto, sel = $("gCat");
+  sel.innerHTML = ""; sel.appendChild(new Option(ing ? "¿De dónde viene?" : "Tipo de gasto…", ""));
+  for (const [k, v] of Object.entries(cats)) sel.appendChild(new Option(`${v.emoji} ${v.nombre}${ing && !v.ganancia ? " (no es ganancia)" : ""}`, k));
+  $("gPago").options[0].text = ing ? "📲 Transferencia / otra cuenta" : "📲 Transferencia / otra plata";
+  $("gPago").options[1].text = ing ? "💵 Entró a la caja" : "💵 Plata de la caja";
+  $("gQue").placeholder = ing ? "¿De qué es? Ej: base del día, aceite usado" : "¿Qué? Ej: 3 kg de papa, recibo de la luz";
+}
+$("gTipo").onchange = opcionesMov;
+$("gCat").onchange = () => { const ing = $("gTipo").value === "ingreso"; const v = (ing ? datos.categoriasIngreso : datos.categoriasGasto)[$("gCat").value]; $("gQue").placeholder = v ? "Ej: " + v.ejemplos : "¿Qué?"; };
 $("gAbrir").onclick = () => { $("gForm").classList.remove("oculto"); $("gAbrir").classList.add("oculto"); $("gFecha").value = datos.hasta < datos.hoy ? datos.hasta : datos.hoy; $("gFecha").max = datos.hoy; $("gCat").focus(); };
 $("gCerrar").onclick = () => { $("gForm").classList.add("oculto"); $("gAbrir").classList.remove("oculto"); };
 $("gValor").oninput = () => { const n = $("gValor").value.replace(/[^\d]/g, ""); $("gValor").value = n ? Number(n).toLocaleString("es-CO") : ""; };
 $("gGuardar").onclick = async () => {
-  const cuerpo = { fecha: $("gFecha").value, cat: $("gCat").value, que: $("gQue").value, valor: $("gValor").value.replace(/[^\d]/g, ""), pago: $("gPago").value };
-  if (!cuerpo.cat) return alert("Elige el tipo de gasto.");
+  const cuerpo = { tipo: $("gTipo").value, fecha: $("gFecha").value, cat: $("gCat").value, que: $("gQue").value, valor: $("gValor").value.replace(/[^\d]/g, ""), pago: $("gPago").value };
+  if (!cuerpo.cat) return alert(cuerpo.tipo === "ingreso" ? "Elige de dónde viene la plata." : "Elige el tipo de gasto.");
   const r = await fetch(`/api/gastos?clave=${encodeURIComponent(clave)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(cuerpo) });
   const d = await r.json().catch(() => ({}));
   if (!r.ok) return alert(d.error || "No se pudo guardar");

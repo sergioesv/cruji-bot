@@ -4076,13 +4076,24 @@ const CATEGORIAS_GASTO = {
   mantenimiento: { nombre: "Mantenimiento", emoji: "🛠️", ejemplos: "arreglos, equipos, utensilios" },
   otros: { nombre: "Otros", emoji: "📦", ejemplos: "lo que no encaje en otra" },
 };
+// Entradas de plata que no son ventas. "ganancia: false" = entra al cajón pero no es plata ganada (base, aportes, préstamos, propinas).
+const CATEGORIAS_INGRESO = {
+  base: { nombre: "Base de caja", emoji: "💵", ejemplos: "plata para dar vueltas al abrir" },
+  aporte: { nombre: "Aporte del dueño", emoji: "👤", ejemplos: "plata que puso el dueño para compras" },
+  prestamo: { nombre: "Préstamo", emoji: "🏦", ejemplos: "plata prestada" },
+  propinas: { nombre: "Propinas", emoji: "🙏", ejemplos: "propinas para el equipo" },
+  otras_ventas: { nombre: "Venta de otras cosas", emoji: "♻️", ganancia: true, ejemplos: "aceite usado, reciclaje, cajas" },
+  otro_ingreso: { nombre: "Otro ingreso", emoji: "📦", ganancia: true, ejemplos: "lo que no encaje en otra" },
+};
+const esIngreso = (g) => g.tipo === "ingreso";
+const catDe = (g) => (esIngreso(g) ? CATEGORIAS_INGRESO : CATEGORIAS_GASTO)[g.cat];
 const ARCHIVO_GASTOS = path.join(CARPETA_DATOS, "gastos.json");
 let gastos = []; // { id, ts, fecha, cat, que, valor, pago: "caja" | "otro", quien }
 function cargarGastos() {
   try {
     if (!fs.existsSync(ARCHIVO_GASTOS)) return;
     const d = JSON.parse(fs.readFileSync(ARCHIVO_GASTOS, "utf8"));
-    gastos = Array.isArray(d) ? d.filter((g) => g && g.id && CATEGORIAS_GASTO[g.cat]) : [];
+    gastos = Array.isArray(d) ? d.filter((g) => g && g.id && catDe(g)) : [];
   } catch (e) {
     console.error("No pude leer los gastos:", e.message);
   }
@@ -4099,10 +4110,11 @@ function guardarGastos() {
 }
 // Revisa lo que llega y lo anota. quien: "equipo" | "admin" | "super". El equipo solo anota con fecha de hoy.
 function anotarGasto(b, quien) {
+  const ingreso = b?.tipo === "ingreso";
   const cat = String(b?.cat || "");
-  if (!CATEGORIAS_GASTO[cat]) return { error: "Elige la categoría." };
+  if (!(ingreso ? CATEGORIAS_INGRESO : CATEGORIAS_GASTO)[cat]) return { error: ingreso ? "Elige de dónde viene la plata." : "Elige la categoría." };
   const que = cortar(String(b?.que || "").replace(/\s+/g, " ").trim(), 80);
-  if (que.length < 2) return { error: "Escribe qué compraste o pagaste." };
+  if (que.length < 2) return { error: ingreso ? "Escribe de qué es la plata." : "Escribe qué compraste o pagaste." };
   const valor = Math.round(Number(String(b?.valor ?? "").replace(/[^\d]/g, "")));
   if (!valor || valor < 100) return { error: "Escribe el valor (ej. 20000)." };
   if (valor > 100000000) return { error: "Ese valor es muy alto, revísalo." };
@@ -4111,6 +4123,7 @@ function anotarGasto(b, quien) {
   if (quien !== "equipo" && /^\d{4}-\d{2}-\d{2}$/.test(String(b?.fecha || ""))) fecha = String(b.fecha);
   if (fecha > hoy) return { error: "La fecha no puede ser en el futuro." };
   const g = { id: crypto.randomBytes(6).toString("hex"), ts: ahora(), fecha, cat, que, valor, pago: b?.pago === "caja" ? "caja" : "otro", quien };
+  if (ingreso) g.tipo = "ingreso";
   gastos.push(g);
   guardarGastos();
   return { ok: true, gasto: g };
@@ -4125,23 +4138,33 @@ function borrarGasto(id, quien) {
   return { ok: true };
 }
 function resumenGastos(desde, hasta) {
-  const lista = gastos.filter((g) => g.fecha >= desde && g.fecha <= hasta).sort((a, b) => (a.fecha === b.fecha ? b.ts - a.ts : a.fecha < b.fecha ? 1 : -1));
-  const porCat = {};
-  for (const g of lista) { (porCat[g.cat] ||= { total: 0, cuantos: 0 }); porCat[g.cat].total += g.valor; porCat[g.cat].cuantos++; }
+  const todos = gastos.filter((g) => g.fecha >= desde && g.fecha <= hasta).sort((a, b) => (a.fecha === b.fecha ? b.ts - a.ts : a.fecha < b.fecha ? 1 : -1));
+  const lista = todos.filter((g) => !esIngreso(g)), entradas = todos.filter(esIngreso);
+  const agrupar = (l) => { const r = {}; for (const g of l) { (r[g.cat] ||= { total: 0, cuantos: 0 }); r[g.cat].total += g.valor; r[g.cat].cuantos++; } return r; };
   const suma = (l) => l.reduce((t, g) => t + g.valor, 0);
   return {
     total: suma(lista),
     costo: suma(lista.filter((g) => CATEGORIAS_GASTO[g.cat].costo)),
     deCaja: suma(lista.filter((g) => g.pago === "caja")),
-    porCat,
-    lista,
+    porCat: agrupar(lista),
+    lista, // solo gastos (lo que sale)
+    ingresos: {
+      total: suma(entradas),
+      ganancia: suma(entradas.filter((g) => CATEGORIAS_INGRESO[g.cat].ganancia)), // lo que sí cuenta como plata ganada
+      aCaja: suma(entradas.filter((g) => g.pago === "caja")),
+      porCat: agrupar(entradas),
+      lista: entradas,
+    },
+    movimientos: todos, // gastos y entradas juntos, lo más nuevo primero
   };
 }
 function csvGastos(desde, hasta) {
   const q = (t) => `"${String(t).replace(/"/g, '""')}"`;
-  const filas = [["fecha", "categoria", "que", "valor", "pagado_con", "anotado_por"].join(",")];
-  for (const g of resumenGastos(desde, hasta).lista.slice().reverse())
-    filas.push([g.fecha, q(CATEGORIAS_GASTO[g.cat].nombre), q(g.que), g.valor, g.pago === "caja" ? "plata de la caja" : "otra plata / transferencia", g.quien].join(","));
+  const filas = [["fecha", "tipo", "categoria", "que", "valor", "caja_o_cuenta", "anotado_por"].join(",")];
+  for (const g of resumenGastos(desde, hasta).movimientos.slice().reverse()) {
+    const ing = esIngreso(g);
+    filas.push([g.fecha, ing ? "entrada" : "gasto", q(catDe(g).nombre), q(g.que), ing ? g.valor : -g.valor, g.pago === "caja" ? "caja (efectivo)" : "transferencia / otra plata", g.quien].join(","));
+  }
   return "﻿" + filas.join("\n");
 }
 
@@ -4334,7 +4357,7 @@ app.get("/api/ventas", (req, res) => {
   const rol = rolAdmin(req);
   if (!rol) return res.status(401).json({ error: "Clave incorrecta" });
   const { desde, hasta } = rangoVentas(req);
-  res.json({ rol, hoy: fechaBogota(ahora()), ...resumenVentas(desde, hasta), gastos: resumenGastos(desde, hasta), categoriasGasto: CATEGORIAS_GASTO });
+  res.json({ rol, hoy: fechaBogota(ahora()), ...resumenVentas(desde, hasta), gastos: resumenGastos(desde, hasta), categoriasGasto: CATEGORIAS_GASTO, categoriasIngreso: CATEGORIAS_INGRESO });
 });
 app.get("/api/gastos.csv", (req, res) => {
   const rol = rolAdmin(req);
@@ -4350,7 +4373,7 @@ app.get("/api/gastos", (req, res) => {
   const quien = quienGasta(req);
   if (!quien) return res.status(401).json({ error: "Clave incorrecta" });
   const hoy = fechaBogota(ahora());
-  res.json({ hoy, quien, categorias: CATEGORIAS_GASTO, ...resumenGastos(hoy, hoy) });
+  res.json({ hoy, quien, categorias: CATEGORIAS_GASTO, categoriasIngreso: CATEGORIAS_INGRESO, ...resumenGastos(hoy, hoy) });
 });
 app.post("/api/gastos", (req, res) => {
   const quien = quienGasta(req);
