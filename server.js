@@ -18,6 +18,7 @@
  * COMANDOS: desde un celular del equipo escríbele /ayuda al bot.
  */
 
+import QRCode from "qrcode";
 import express from "express";
 import axios from "axios";
 import FormData from "form-data";
@@ -2203,6 +2204,73 @@ function liberarDeHumano(c) {
 }
 
 // ======================= TURNO DEL CLIENTE =======================
+// ======================= BOT INFORMATIVO (no toma pedidos) =======================
+const BOT_TOMA_PEDIDOS = NEGOCIO.botTomaPedidos === true;
+const ATIENDE = String(NEGOCIO.atiende || ENCARGADO || "alguien del equipo").trim();
+const TEL_HUMANO = soloDigitos(NEGOCIO.telefonoPublico || NEGOCIO.telefono);
+const waHumano = () => (TEL_HUMANO ? `https://wa.me/${TEL_HUMANO.length === 10 ? "57" + TEL_HUMANO : TEL_HUMANO}` : "");
+const linkPagina = () => (urlPublica ? `${urlPublica}/` : "");
+// "No tengo datos", "solo tengo WhatsApp", "no me abre la página", "me lo anotas"…
+const NO_PUEDE_PAGINA =
+  /(no tengo|sin|se me acabaron( los)?|no me (quedan|alcanzan)( los)?) (datos|internet|megas|saldo|plan|wifi)|solo (tengo )?(whats?app|wasap)|(no (me )?(abre|carga|sirve|funciona|deja|entra|abrio|cargo)( la pagina| el link| el enlace)?)|no (se|puedo|pude) (usar|entrar|abrir|pedir)( (a|en|por))? (la )?(pagina|link|enlace)|la pagina no|no le entiendo|me lo (anotas|apuntas|tomas)|anotamelo|tomame el pedido|no tengo como entrar/;
+const conHumano = () => {
+  const wa = waHumano();
+  return wa ? `Escríbele a ${ATIENDE} 👇\n${wa}${TEL_HUMANO ? `\n📞 o llámalo: ${TEL_HUMANO.replace(/^57/, "").replace(/(\d{3})(\d{3})(\d{4})/, "$1 $2 $3")}` : ""}` : "";
+};
+const pieInfo = () => {
+  const l = linkPagina();
+  return l ? `\n\n🍟 *Para pedir:* ${l}\n(lo separas y lo recoges calientico, sin hacer fila)` : "";
+};
+async function modoInformativo(c, entrada, texto, n) {
+  const nombre = primerNombre(c);
+  const hola = `*¡Hola${nombre ? ", " + nombre : ""}!*`;
+  const aPagina = (antes = "") =>
+    responder(c, `${antes}Por aquí no tomamos pedidos 🙏 Sepáralo en nuestra página, es rapidito 👇\n${linkPagina()}\n\n¿No puedes abrir la página? ${conHumano()}`);
+
+  // Pedido de WhatsApp de antes que sigue activo: se puede preguntar cómo va
+  const activo = c.pedido && ["recibido", "en_camino"].includes(c.pedido.estado);
+
+  // No tiene internet / no puede usar la página → con la persona
+  if (NO_PUEDE_PAGINA.test(n)) return responder(c, `¡Tranqui! 😊 ${conHumano()}\n\nÉl te toma el pedido.`);
+  // Botones de productos de menús viejos, ubicaciones, carritos → a la página
+  if (entrada.producto || entrada.ubicacion || String(entrada.boton || "").startsWith("prod:")) return aPagina();
+  if (esSaludo(texto)) {
+    if (activo) return responderEstado(c);
+    await memeAntes(c, c.pedidoAnterior ? "cliente_que_vuelve" : "saludo", PAUSA_SALUDO);
+    return responder(c, `${hola} Soy el asistente de ${MARCA} 🤖${pieInfo()}\n\nTambién te ayudo con el menú, precios, horario o cómo llegar. ¿Qué necesitas?`);
+  }
+  if (PIDE_MENU.test(n) && n.split(" ").length <= 6 && !/\d/.test(n)) {
+    c.menuEnviado = ahora();
+    return responder(c, `¡Claro! Este es nuestro menú 😋\n${menuRenglones()}${pieInfo()}`);
+  }
+
+  // Pedido obvio ("quiero 2 salchipapas", "me regalas una costipapa", "domicilio"): directo a la página, sin gastar IA
+  if (/\b(quiero|quisiera|regalame|me (das|regalas|mandas|vendes|traes|envias)|pedir|pedido|domicilio|para llevar|me apartas|separame|aparta(me)?)\b/.test(n) && !/\?|cuanto|precio|vale|horario|hora|donde|abren|cierran/.test(n)) return aPagina();
+  if (buscarProducto(n) && !/\?|cuanto|precio|vale|tiene|lleva|trae/.test(n)) return aPagina();
+
+  let r;
+  try {
+    r = await interpretar(c);
+  } catch (e) {
+    console.error("Error en el cerebro:", JSON.stringify(e.response?.data || e.message));
+    return responder(c, `Uy, no te entendí bien 😅${pieInfo()}\n\n¿Tienes una duda? ${conHumano()}`);
+  }
+  if (r.intencion === "estado_pedido") {
+    if (activo) return responderEstado(c);
+    return responder(c, `Si separaste en la página, abre el link de tu pedido o entra a ${linkPagina()} desde el mismo celular y ahí ves cómo va 😊\n\n¿Algún problema? ${conHumano()}`);
+  }
+  if (["hablar_humano", "queja", "cancelar"].includes(r.intencion) || r.necesita_humano || r.frustrado) {
+    const motivo = r.intencion === "queja" ? "Qué pena contigo 😔 " : "";
+    return responder(c, `${motivo}Eso te lo resuelve ${ATIENDE} 😊 ${conHumano()}`);
+  }
+  if (["pedido", "confirmar"].includes(r.intencion) || (r.productos || []).length) return aPagina();
+  // Preguntas, charla, agradecimientos: responde la IA y recuerda cómo pedir
+  let msg = String(r.respuesta || "¿En qué te ayudo? 😊").replace(/\s*¿?(te (lo )?anoto|qu[eé] se te antoja|te tomo el pedido|cu[aá]l te provoca)[^\n]*$/i, "").trim();
+  if (r.intencion === "agradecimiento") { await memeAntes(c, "gracias"); return responder(c, msg || "¡Con gusto! 😊"); }
+  if (r.mostrar_menu) msg += `\n\n${menuRenglones()}`;
+  return responder(c, `${msg}${pieInfo()}`);
+}
+
 async function procesarTurno(c, entrada) {
   reiniciarSiHaceFalta(c);
   const t = ahora();
@@ -2258,6 +2326,9 @@ async function procesarTurno(c, entrada) {
     }
     return;
   }
+
+  // Bot informativo: no toma pedidos, manda a la página (o a la persona si no puede usarla)
+  if (!BOT_TOMA_PEDIDOS) return modoInformativo(c, entrada, texto, n);
 
   // Botones para empezar otro pedido (vienen de la pregunta de abajo)
   if (entrada.boton === "nuevo_pedido") {
@@ -4560,6 +4631,16 @@ app.post("/api/separar", async (req, res) => {
   anotarCelular(r.separado, "pedidos");
   if (separadosPorIp.size > 5000) separadosPorIp.clear();
   res.json({ token: r.separado.token, ...estadoPublico(r.separado) });
+});
+// Código QR para confirmar desde un computador: se escanea con el celular y abre WhatsApp con el mensaje listo
+app.get("/api/qr/:ref", async (req, res) => {
+  const tel = refsCodigo.get(String(req.params.ref));
+  const c = tel && codigos.get(tel);
+  if (!c || !WHATSAPP_BOT) return res.status(404).end();
+  try {
+    const svg = await QRCode.toString(`https://wa.me/${WHATSAPP_BOT}?text=${encodeURIComponent(fraseConfirmar(c.codigo))}`, { type: "svg", margin: 1, errorCorrectionLevel: "M" });
+    res.set("Cache-Control", "no-store").type("image/svg+xml").send(svg);
+  } catch (e) { res.status(500).end(); }
 });
 // La página pregunta si el cliente ya confirmó su número por WhatsApp (plan B sin plantilla)
 app.get("/api/verificacion/:ref", (req, res) => {

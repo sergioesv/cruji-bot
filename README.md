@@ -129,3 +129,16 @@ En la **Caja**, al enviar, tocar **🎁 Gratis** y el motivo (Comida del equipo,
 - **Plan B (sin plantilla aprobada):** la página muestra **"✅ Confirmar con WhatsApp"**. Se abre el WhatsApp del cliente con el mensaje listo ("Confirmo mi pedido en Papayán 🔐 1234"), lo envía, el sistema confirma que llegó desde el mismo número y la página separa sola. Es gratis porque el cliente escribe primero. Ese mensaje no pasa al bot.
 - Si no hay forma de verificar (sin WhatsApp configurado), el pedido **pasa sin verificar** para no perder la venta.
 - **Plantilla en Meta (WhatsApp Manager → Plantillas):** categoría *Autenticación*, nombre `codigo_verificacion`, idioma *Español (es)*, botón *Copiar código*. Para usar otro nombre o idioma: variables `WA_PLANTILLA_CODIGO` y `WA_PLANTILLA_IDIOMA` en Railway. Para apagar la verificación: `VERIFICAR_CELULAR=no`.
+
+## 🤖 Bot de WhatsApp: informa y manda a la página
+
+Con `botTomaPedidos: false` en `menu.js` (así está ahora):
+- **No toma pedidos.** Si alguien pide por WhatsApp, le contesta con el link de la página.
+- **Informa:** menú con precios, horario, ubicación y preguntas generales.
+- **Si no puede usar la página** ("no tengo datos", "no me abre", "me lo anotas") o pide hablar con alguien, tiene una queja o quiere cancelar, le da el WhatsApp y el teléfono de **Andrés** (`atiende` y `telefonoPublico` en `menu.js`).
+- Sigue procesando los mensajes **"Confirmo mi pedido…"** de la verificación del celular.
+- Para volver a que tome pedidos completos: `botTomaPedidos: true`.
+
+En la página, el botón **💬 Escríbenos** lleva al WhatsApp de Andrés, no al bot.
+
+**Desde un computador**, la confirmación muestra un **código QR**. Se escanea con el celular, se abre WhatsApp con el mensaje listo y solo hay que enviarlo.
