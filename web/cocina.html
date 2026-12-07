@@ -122,6 +122,9 @@
   .cats { display:grid; grid-template-columns:repeat(auto-fill,minmax(130px,1fr)); gap:6px; }
   .cats button { padding:12px 6px; border-radius:12px; border:1px solid #3a3a3a; background:#222; color:#ddd; font-size:.95rem; font-weight:700; cursor:pointer; }
   .cats button.sel { background:#3a2412; border-color:#ff8a3d; color:#ffd0ad; }
+  .tipo-mov button { font-size:1rem; padding:12px 4px; } .tipo-mov button small { display:block; font-weight:500; font-size:.75rem; color:#aaa; }
+  .tipo-mov button[data-t=ingreso].sel { background:#14264d; border-color:#4d8dff; color:#cfe0ff; }
+  .gasto.entrada { box-shadow:inset 4px 0 0 #51cf66; } .gasto.entrada .v { color:#8be39d; }
   .gasto { display:flex; align-items:center; gap:10px; background:#222; border-radius:12px; padding:10px 12px; margin-bottom:6px; }
   .gasto .q { flex:1; } .gasto .q small { display:block; color:#999; font-size:.8rem; }
   .gasto .v { font-weight:900; white-space:nowrap; }
@@ -141,7 +144,7 @@
   <button id="visto">💡 Ya lo vi</button>
   <a href="/admin" title="Ajustes (clave de administrador)" style="text-decoration:none;font-size:1.4rem">⚙️</a>
 </header>
-<nav><button id="tCola" class="sel">🍳 Cola</button><button id="tCaja">➕ Caja</button><button id="tInv">📦 Inventario</button><button id="tGas">💸 Gastos</button></nav>
+<nav><button id="tCola" class="sel">🍳 Cola</button><button id="tCaja">➕ Caja</button><button id="tInv">📦 Inventario</button><button id="tGas">💸 Plata</button></nav>
 
 <main id="vCola"><div class="vacio">Cargando…</div></main>
 
@@ -166,17 +169,21 @@
   <div id="inv"><div class="vacio">Cargando…</div></div>
 </main>
 <main id="vGas" class="oculto">
-  <p class="ayuda">Anota aquí cada compra o pago. Si la plata salió <b>de la caja</b>, márcalo para que el cuadre dé bien.</p>
+  <div class="pagos-caja tipo-mov" id="gTipo">
+    <button type="button" data-t="gasto" class="sel">➖ Salió plata<small>compras y pagos</small></button>
+    <button type="button" data-t="ingreso">➕ Entró plata<small>que no es venta</small></button>
+  </div>
+  <p class="ayuda" id="gAyuda"></p>
   <div class="cats" id="gCats"></div>
   <p class="ayuda" id="gEjemplos" style="margin-top:6px"></p>
   <input id="gQue" placeholder="¿Qué compraste? Ej: 3 kg de papa" maxlength="80" autocomplete="off">
   <input id="gValor" placeholder="Valor. Ej: 20000" inputmode="numeric" autocomplete="off">
   <div class="pagos-caja" id="gPago" style="margin-top:10px">
-    <button type="button" data-p="caja" class="sel">💵 Plata de la caja</button>
-    <button type="button" data-p="otro">📲 Transferencia / otra plata</button>
+    <button type="button" data-p="caja" class="sel"></button>
+    <button type="button" data-p="otro"></button>
   </div>
   <button class="enviar" id="gGuardar">Guardar gasto</button>
-  <div class="titulo-seccion" id="gTitulo">Gastos de hoy</div>
+  <div class="titulo-seccion" id="gTitulo">Hoy</div>
   <div id="gLista"><div class="vacio">Cargando…</div></div>
 </main>
 <div id="toast"></div>
@@ -218,14 +225,27 @@ $("tInv").onclick = () => pestana("inv");
 $("tGas").onclick = () => pestana("gas");
 
 // ---------- 💸 Gastos y compras ----------
-let gCat = "", gPago = "caja", gCategorias = {};
+let gCat = "", gPago = "caja", gTipo = "gasto", gCategorias = {}, gCatGasto = {}, gCatIngreso = {};
+const TEXTO_MOV = {
+  gasto: { ayuda: "Anota cada compra o pago. Si la plata salió <b>de la caja</b>, márcalo para que el cuadre dé bien.", que: "¿Qué compraste? Ej: 3 kg de papa", caja: "💵 Plata de la caja", otro: "📲 Transferencia / otra plata", boton: "Guardar gasto", paso: "1. Elige qué tipo de gasto es:" },
+  ingreso: { ayuda: "Plata que entra y <b>no es una venta</b>: la base para dar vueltas, plata que puso el dueño, venta de aceite usado… Si entró al cajón, márcalo para que el cuadre dé bien.", que: "¿De qué es? Ej: base del día", caja: "💵 Entró a la caja", otro: "📲 Transferencia / otra cuenta", boton: "Guardar entrada", paso: "1. Elige de dónde viene la plata:" },
+};
+function pintarTipo() {
+  const t = TEXTO_MOV[gTipo];
+  for (const x of $("gTipo").children) x.classList.toggle("sel", x.dataset.t === gTipo);
+  $("gAyuda").innerHTML = t.ayuda; $("gQue").placeholder = t.que; $("gGuardar").textContent = t.boton;
+  $("gPago").children[0].textContent = t.caja; $("gPago").children[1].textContent = t.otro;
+  gCategorias = gTipo === "ingreso" ? gCatIngreso : gCatGasto;
+  pintarCats();
+}
+for (const b of $("gTipo").children) b.onclick = () => { if (gTipo === b.dataset.t) return; gTipo = b.dataset.t; gCat = ""; pintarTipo(); };
 async function cargarGastos() {
   try {
     const r = await fetch("/api/gastos" + q);
     const d = await r.json();
     if (!r.ok) throw new Error(d.error);
-    gCategorias = d.categorias;
-    pintarCats();
+    gCatGasto = d.categorias; gCatIngreso = d.categoriasIngreso || {};
+    pintarTipo();
     pintarGastos(d);
   } catch (e) { $("gLista").innerHTML = '<div class="vacio">No se pudieron cargar los gastos. Revisa el internet.</div>'; }
 }
@@ -236,17 +256,20 @@ function pintarCats() {
     b.onclick = () => { gCat = k; pintarCats(); $("gQue").focus(); };
     c.appendChild(b);
   }
-  $("gEjemplos").textContent = gCat ? "Ej: " + gCategorias[gCat].ejemplos : "1. Elige qué tipo de gasto es:";
+  $("gEjemplos").textContent = gCat ? "Ej: " + gCategorias[gCat].ejemplos + (gTipo === "ingreso" && !gCategorias[gCat].ganancia ? " · No cuenta como ganancia, solo en la caja" : "") : TEXTO_MOV[gTipo].paso;
 }
 function pintarGastos(d) {
-  $("gTitulo").textContent = "Gastos de hoy · " + pesos(d.total) + (d.deCaja ? " (" + pesos(d.deCaja) + " salieron de la caja)" : "");
+  const I = d.ingresos || { total: 0, aCaja: 0 };
+  $("gTitulo").textContent = "Hoy · salió " + pesos(d.total) + (I.total ? " · entró " + pesos(I.total) : "") + (d.deCaja || I.aCaja ? " · en la caja: " + (I.aCaja ? "+" + pesos(I.aCaja) + " " : "") + (d.deCaja ? "−" + pesos(d.deCaja) : "") : "");
   const l = $("gLista"); l.innerHTML = "";
-  if (!d.lista.length) { l.innerHTML = '<div class="vacio">Hoy no se ha anotado ningún gasto.</div>'; return; }
-  for (const g of d.lista) {
-    const c = gCategorias[g.cat] || { emoji: "", nombre: g.cat };
-    const f = el("div", "gasto"), qd = el("div", "q", g.que);
-    qd.appendChild(el("small", null, c.emoji + " " + c.nombre + " · " + (g.pago === "caja" ? "💵 de la caja" : "📲 otra plata") + " · " + new Date(g.ts).toLocaleTimeString("es-CO", { hour: "numeric", minute: "2-digit", timeZone: "America/Bogota" })));
-    f.append(qd, el("div", "v", pesos(g.valor)));
+  const movs = d.movimientos || d.lista;
+  if (!movs.length) { l.innerHTML = '<div class="vacio">Hoy no se ha anotado nada.</div>'; return; }
+  for (const g of movs) {
+    const ing = g.tipo === "ingreso";
+    const c = (ing ? gCatIngreso : gCatGasto)[g.cat] || { emoji: "", nombre: g.cat };
+    const f = el("div", "gasto" + (ing ? " entrada" : "")), qd = el("div", "q", g.que);
+    qd.appendChild(el("small", null, c.emoji + " " + c.nombre + " · " + (g.pago === "caja" ? (ing ? "💵 entró a la caja" : "💵 de la caja") : ing ? "📲 a otra cuenta" : "📲 otra plata") + " · " + new Date(g.ts).toLocaleTimeString("es-CO", { hour: "numeric", minute: "2-digit", timeZone: "America/Bogota" })));
+    f.append(qd, el("div", "v", (ing ? "+" : "−") + pesos(g.valor)));
     if (g.quien === "equipo") {
       const x = el("button", null, "🗑"); x.title = "Borrar (si te equivocaste)";
       x.onclick = async () => {
@@ -264,16 +287,16 @@ function pintarGastos(d) {
 for (const b of $("gPago").children) b.onclick = () => { gPago = b.dataset.p; for (const x of $("gPago").children) x.classList.toggle("sel", x === b); };
 $("gValor").oninput = () => { const n = $("gValor").value.replace(/[^\d]/g, ""); $("gValor").value = n ? Number(n).toLocaleString("es-CO") : ""; };
 $("gGuardar").onclick = async () => {
-  if (!gCat) { toast("Elige qué tipo de gasto es (arriba)", "#ff6b6b"); $("gCats").scrollIntoView({ behavior: "smooth", block: "center" }); return; }
-  if ($("gQue").value.trim().length < 2) { toast("Escribe qué compraste", "#ff6b6b"); $("gQue").focus(); return; }
+  if (!gCat) { toast(gTipo === "ingreso" ? "Elige de dónde viene la plata (arriba)" : "Elige qué tipo de gasto es (arriba)", "#ff6b6b"); $("gCats").scrollIntoView({ behavior: "smooth", block: "center" }); return; }
+  if ($("gQue").value.trim().length < 2) { toast(gTipo === "ingreso" ? "Escribe de qué es la plata" : "Escribe qué compraste", "#ff6b6b"); $("gQue").focus(); return; }
   const valor = Number($("gValor").value.replace(/[^\d]/g, ""));
   if (!valor) { toast("Escribe el valor", "#ff6b6b"); $("gValor").focus(); return; }
   $("gGuardar").disabled = true;
   try {
-    const r = await fetch("/api/gastos" + q, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ cat: gCat, que: $("gQue").value, valor, pago: gPago }) });
+    const r = await fetch("/api/gastos" + q, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tipo: gTipo, cat: gCat, que: $("gQue").value, valor, pago: gPago }) });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(d.error || "No se pudo guardar");
-    toast("✅ Gasto anotado: " + pesos(valor));
+    toast((gTipo === "ingreso" ? "✅ Entrada anotada: +" : "✅ Gasto anotado: ") + pesos(valor));
     $("gQue").value = ""; $("gValor").value = "";
     cargarGastos();
   } catch (e) { toast(e.message === "Failed to fetch" ? "Sin internet: no se guardó" : e.message, "#ff6b6b"); }
