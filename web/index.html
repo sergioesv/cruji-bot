@@ -67,6 +67,10 @@
   .cod-resumen { display:flex; justify-content:space-between; background:#0b0b0d; border:1px solid var(--borde); border-radius:12px; padding:10px 12px; margin-bottom:14px; font-weight:700; text-align:left; }
   .cod-resumen b { color:var(--marca2); }
   .cod-pie { margin-top:14px; font-size:.75rem; color:var(--suave); }
+  .cod-wa { display:flex; align-items:center; justify-content:center; gap:10px; padding:16px; border-radius:14px; background:#25d366; color:#06210f; font-size:1.1rem; font-weight:800; text-decoration:none; box-shadow:0 0 18px rgba(37,211,102,.45); }
+  .cod-espera { margin:12px 0 0 !important; font-weight:700; color:var(--marca2) !important; }
+  .cod-espera::before { content:""; display:inline-block; width:10px; height:10px; border-radius:50%; background:var(--marca2); margin-right:8px; animation:latido 1s infinite; }
+  @keyframes latido { 50% { opacity:.25; } }
   .cod-links { margin-top:12px; color:var(--suave); font-size:.9rem; }
   .cod-links button { background:none; border:none; color:var(--marca2); font-weight:700; cursor:pointer; padding:6px 2px; font-size:.9rem; }
   .cod-links button:disabled { color:var(--suave); cursor:default; font-weight:600; }
@@ -221,10 +225,16 @@
     <div class="cod-resumen"><span id="codPedido">Tu pedido</span><b id="codTotal"></b></div>
     <h3 id="codTitulo">Ingresa el código</h3>
     <p id="codTexto"></p>
-    <input id="codInput" inputmode="numeric" autocomplete="one-time-code" maxlength="4" placeholder="• • • •" aria-label="Código de 4 números">
-    <p class="cod-error" id="codError"></p>
-    <button class="grande" id="codOk">Confirmar y separar</button>
-    <div class="cod-links"><button type="button" id="codOtro">Reenviar código</button> · <button type="button" id="codCambiar">Cambiar número</button></div>
+    <div id="codModoCodigo">
+      <input id="codInput" inputmode="numeric" autocomplete="one-time-code" maxlength="4" placeholder="• • • •" aria-label="Código de 4 números">
+      <p class="cod-error" id="codError"></p>
+      <button class="grande" id="codOk">Confirmar y separar</button>
+    </div>
+    <div id="codModoWa" hidden>
+      <a class="cod-wa" id="codWa" target="_blank" rel="noopener">✅ Confirmar con WhatsApp</a>
+      <p class="cod-espera" id="codEspera" hidden>Esperando tu mensaje…</p>
+    </div>
+    <div class="cod-links"><button type="button" id="codOtro">Reenviar código</button><span id="codSep"> · </span><button type="button" id="codCambiar">Cambiar número</button></div>
     <div class="cod-pie">Solo se pide la primera vez con este número. Pagas al recoger.</div>
   </div>
 </div>
@@ -495,7 +505,19 @@ function pedirCodigo(cuerpo, d) {
   pendiente = cuerpo;
   const tel = cuerpo.telefono.replace(/\D/g, "").slice(-10).replace(/(\d{3})(\d{3})(\d{4})/, "$1 $2 $3");
   const oculto = "••• ••• " + tel.slice(-4);
-  $("codTexto").textContent = `Enviamos un código de 4 dígitos a tu WhatsApp ${oculto}. Vence en ${d.minutos || 10} minutos.`;
+  const porCliente = d.por === "cliente";
+  $("codModoCodigo").hidden = porCliente; $("codModoWa").hidden = !porCliente; $("codOtro").hidden = porCliente; $("codSep").hidden = porCliente;
+  $("codTitulo").textContent = porCliente ? "Confirma tu número" : "Ingresa el código";
+  $("codTexto").textContent = porCliente
+    ? `Toca el botón: se abre tu WhatsApp con el mensaje listo y solo le das enviar. Hazlo desde el WhatsApp del ${oculto}.`
+    : `Enviamos un código de 4 dígitos a tu WhatsApp ${oculto}. Vence en ${d.minutos || 10} minutos.`;
+  clearInterval(vigia);
+  if (porCliente) {
+    $("codWa").href = `https://wa.me/${d.whatsapp}?text=${encodeURIComponent(d.frase)}`;
+    $("codEspera").hidden = true;
+    $("codWa").onclick = () => { $("codEspera").hidden = false; };
+    vigilarConfirmacion(d.ref);
+  }
   const total = totalTxt;
   const n = (cuerpo.items || []).reduce((a, i) => a + (i.cantidad || 0), 0);
   $("codPedido").textContent = `Papayán · ${n} producto${n === 1 ? "" : "s"}`;
@@ -532,6 +554,27 @@ async function confirmarCodigo() {
 }
 $("codOk").onclick = confirmarCodigo;
 $("codInput").oninput = () => { $("codInput").value = $("codInput").value.replace(/\D/g, "").slice(0, 4); $("codError").textContent = ""; if ($("codInput").value.length === 4) confirmarCodigo(); };
+// Plan B: la página espera a que llegue el mensaje del cliente y separa sola
+let vigia = null, separando = false;
+function vigilarConfirmacion(ref) {
+  const revisar = async () => {
+    if ($("codFondo").hidden) return clearInterval(vigia);
+    try {
+      const d = await (await fetch("/api/verificacion/" + ref)).json();
+      if (!d.verificado || separando) return;
+      clearInterval(vigia); separando = true;
+      $("codEspera").hidden = false; $("codEspera").textContent = "¡Confirmado! Separando tu pedido…";
+      const { r, d: p } = await enviarPedido(pendiente);
+      $("codFondo").hidden = true;
+      if (r.ok && p.token) separado(pendiente, p);
+      else { $("error").textContent = p.error || "No se pudo separar."; actualizarBoton(); }
+    } catch (_) {} finally { separando = false; }
+  };
+  vigia = setInterval(revisar, 2500);
+  revisarVigia = revisar;
+}
+let revisarVigia = null; // al volver de WhatsApp a la página se revisa de una
+document.addEventListener("visibilitychange", () => { if (!document.hidden && revisarVigia && !$("codFondo").hidden) revisarVigia(); });
 // Como en las pasarelas: "Reenviar código" se activa a los 30 segundos
 let reloj = null;
 function esperarReenvio() {

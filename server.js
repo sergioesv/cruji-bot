@@ -3054,7 +3054,7 @@ async function recibir(m, nombrePerfil, contacto = null) {
   }
 
   // "Mi código" desde la página: se le manda el código de verificación y no pasa al bot
-  if (!esEquipo && textoPlano && codigos.has(num) && (await pidioCodigo(num, textoPlano))) return marcarLeido(m.id);
+  if (!esEquipo && textoPlano && /confirmo/i.test(textoPlano) && (await confirmoCelular(num, textoPlano))) return marcarLeido(m.id);
 
   const c = obtenerCliente(num, nombrePerfil);
   c.ultimoMensajeProcesado = m.id;
@@ -3626,11 +3626,20 @@ function revisarCodigo(tel, dado) {
   if (!c || ahora() > c.expira) return "El código venció. Toca «Mandar otro código».";
   if (c.intentos >= 5) return "Muchos intentos. Toca «Mandar otro código».";
   if (String(dado).replace(/\D/g, "") !== c.codigo) { c.intentos++; return "Ese código no es. Revisa el WhatsApp e intenta otra vez."; }
+  marcarVerificado(tel);
+  return "";
+}
+function marcarVerificado(tel) {
   codigos.delete(tel);
   const cel = (celulares[tel] ||= { nombre: "", pedidos: 0, recogidos: 0, noVino: 0, cancelados: 0, ultimo: ahora(), bloqueado: false, porque: "" });
   cel.verificado = true;
-  return "";
+  guardarEstado();
 }
+// Plan B sin plantilla: el cliente manda "Confirmo mi pedido … 1234" desde su WhatsApp (con un toque) y eso prueba que el número es suyo.
+// Es gratis: como el cliente escribe primero, no hace falta plantilla aprobada por Meta.
+const refsCodigo = new Map(); // ref (va a la página) → tel
+let plantillaFallo = 0; // si la plantilla falló, no se reintenta durante 30 min
+const fraseConfirmar = (codigo) => `Confirmo mi pedido en ${MARCA} 🔐 ${codigo}`;
 // Crea (o reusa si sigue vigente) y manda el código. Devuelve { ok, por: "plantilla" | "mensaje" } o { ok: false, espera }
 async function mandarCodigo(tel, { nuevo = false } = {}) {
   const t = ahora();
@@ -3643,6 +3652,19 @@ async function mandarCodigo(tel, { nuevo = false } = {}) {
   codigos.set(tel, c);
   if (codigos.size > 5000) codigos.delete(codigos.keys().next().value);
   if (!WHATSAPP_TOKEN || !PHONE_ID) { console.log(`🔐 (sin WhatsApp configurado) código para ${tel}: ${c.codigo}`); return { ok: env.CODIGO_EN_LOG === "si", por: "log" }; } // CODIGO_EN_LOG=si solo para pruebas locales
+  const conCliente = () => {
+    // Sin plantilla: el cliente confirma escribiendo desde su WhatsApp (solo si hay número del bot para escribirle)
+    if (!WHATSAPP_BOT) return null;
+    c.por = "cliente";
+    c.ref ||= crypto.randomBytes(9).toString("hex");
+    refsCodigo.set(c.ref, tel);
+    if (refsCodigo.size > 5000) refsCodigo.delete(refsCodigo.keys().next().value);
+    return { ok: true, por: "cliente", ref: c.ref, frase: fraseConfirmar(c.codigo) };
+  };
+  if (t - plantillaFallo < 30 * MIN) {
+    const b = conCliente();
+    if (b) return b;
+  }
   let r = await enviar(tel, {
     type: "template",
     template: {
@@ -3655,18 +3677,35 @@ async function mandarCodigo(tel, { nuevo = false } = {}) {
     },
   });
   if (r.ok) { c.por = "plantilla"; return { ok: true, por: "plantilla" }; }
-  // Sin plantilla aprobada no se intenta texto libre: Meta lo "acepta" pero no lo entrega si el cliente no ha escrito en 24 h,
-  // y el cliente se quedaría esperando un código que nunca llega. Mejor dejar pasar el pedido.
+  // Sin plantilla aprobada no se manda texto libre (Meta no lo entrega si el cliente no ha escrito en 24 h):
+  // el cliente confirma escribiéndonos él. Si tampoco hay número del bot, el pedido pasa sin verificar.
+  plantillaFallo = t;
+  console.log(`🔐 Plantilla "${PLANTILLA_CODIGO}" no disponible: el cliente confirma por WhatsApp con un toque`);
+  const b = conCliente();
+  if (b) return b;
   codigos.delete(tel);
-  console.log(`🔐 No se pudo mandar el código a ${tel} (¿plantilla "${PLANTILLA_CODIGO}" aprobada?): el pedido pasa sin verificar`);
   return { ok: false, por: "" };
 }
-// El cliente le escribe "código" al bot: se lo manda (como él escribió primero, WhatsApp siempre lo deja pasar)
-async function pidioCodigo(num, texto) {
-  if (!/c[oó]dig/i.test(texto) || texto.length > 80) return false;
+// Llega "Confirmo mi pedido en Papayán 🔐 1234": si es del mismo número que puso en la página, queda verificado
+async function confirmoCelular(num, texto) {
+  if (texto.length > 120 || !/confirmo/i.test(texto)) return false;
+  const dado = (texto.match(/\b(\d{4})\b/) || [])[1];
+  if (!dado) return false;
   const c = codigos.get(num);
-  if (!c || ahora() > c.expira) return false;
-  await enviarTexto(num, `🔐 Tu código para separar en ${MARCA} es: *${c.codigo}*\nEscríbelo en la página. Vence en ${Math.max(1, Math.round((c.expira - ahora()) / MIN))} minutos.`);
+  if (c && ahora() <= c.expira && c.codigo === dado) {
+    marcarVerificado(num);
+    console.log(`🔐 ${num} confirmó su número por WhatsApp`);
+    await enviarTexto(num, `✅ ¡Listo! Número confirmado.\nVuelve a la página: tu pedido ya quedó separado 🍟`);
+    return true;
+  }
+  // El código es de otro número: escribió desde un WhatsApp distinto al que puso en la página
+  for (const [tel, x] of codigos) {
+    if (x.codigo === dado && ahora() <= x.expira) {
+      await enviarTexto(num, `😅 Este WhatsApp no es el número que pusiste en la página (el que termina en ${tel.slice(-4)}).\nConfirma desde ese WhatsApp, o en la página toca «Cambiar número» y pon este.`);
+      return true;
+    }
+  }
+  await enviarTexto(num, `Ese código ya venció 🙈 Vuelve a la página y toca «Separar» otra vez.`);
   return true;
 }
 
@@ -4474,7 +4513,7 @@ app.post("/api/separar", async (req, res) => {
     if (!envio.ok) {
       console.log(`🔐 Sin forma de mandar el código a ${r.tel}: el pedido pasa sin verificar`);
       r = crearSeparado(req.body, req.ip, { sinCodigo: true });
-    } else return res.json({ necesitaCodigo: true, enviado: envio.ok, por: envio.por || "", whatsapp: WHATSAPP_BOT, minutos: MIN_CODIGO });
+    } else return res.json({ necesitaCodigo: true, enviado: envio.ok, por: envio.por || "", ref: envio.ref || "", frase: envio.frase || "", whatsapp: WHATSAPP_BOT, minutos: MIN_CODIGO });
   }
   if (r.error) return res.status(400).json({ error: r.error, codigoMalo: r.codigoMalo || false });
   recientes.push(t);
@@ -4482,6 +4521,12 @@ app.post("/api/separar", async (req, res) => {
   anotarCelular(r.separado, "pedidos");
   if (separadosPorIp.size > 5000) separadosPorIp.clear();
   res.json({ token: r.separado.token, ...estadoPublico(r.separado) });
+});
+// La página pregunta si el cliente ya confirmó su número por WhatsApp (plan B sin plantilla)
+app.get("/api/verificacion/:ref", (req, res) => {
+  const tel = refsCodigo.get(String(req.params.ref));
+  if (!tel) return res.status(404).json({ verificado: false });
+  res.json({ verificado: !!celulares[tel]?.verificado });
 });
 app.get("/api/separado/:token", (req, res) => {
   const s = separados.find((x) => x.token === String(req.params.token));
