@@ -161,7 +161,7 @@ sessionStorage.removeItem("pasoClave");
 let datos = null, periodo = "hoy", desde = "", hasta = "", todos = false, cuantosPedidos = 30;
 
 const CANALES = { web: "🌐 Página", caja: "🧾 Caja", whatsapp: "💬 WhatsApp (recoger)", domicilio: "🛵 Domicilio" };
-const METODOS = { efectivo: "💵 Efectivo", transferencia: "📲 Transferencia", sin_dato: "❔ Por cobrar / sin dato" };
+const METODOS = { efectivo: "💵 Efectivo", transferencia: "📲 Transferencia", sin_dato: "❔ Por cobrar / sin dato", gratis: "🎁 Gratis" };
 const ESTADOS = { entregado: "✅", pendiente: "⏳", cancelado: "❌" };
 
 // Fechas en hora de Colombia
@@ -251,6 +251,7 @@ function pintar() {
   }
   const av = $("avisos"); av.innerHTML = "";
   if (d.pendientes) av.appendChild(el("div", "aviso", `⏳ ${d.pendientes} pedido(s) todavía en la cola (sin marcar entregado). Ya cuentan en la venta.`));
+  if (d.regalos.pedidos) av.appendChild(el("div", "aviso", `🎁 Se dieron gratis ${d.regalos.pedidos} pedido(s) que valían ${pesos(d.regalos.valor)}. No suman a la venta (ver el cuadre).`));
   if (d.sinPagar) av.appendChild(el("div", "aviso", `💵 ${pesos(d.sinPagar)} todavía por cobrar.`));
 
   const cuadre = $("cuadre"); cuadre.innerHTML = "";
@@ -265,6 +266,7 @@ function pintar() {
   if (G.deCaja || I.aCaja) tile("🟰 Efectivo que debe haber", pesos((d.porMetodo.efectivo?.plata || 0) + I.aCaja - G.deCaja), "efectivo cobrado" + (I.aCaja ? " + entradas" : "") + (G.deCaja ? " − gastos de la caja" : ""));
   if (d.domicilios) tile("🛵 Cobrado en domicilios", pesos(d.domicilios), "va en el total");
   tile("❌ Cancelados", pesos(d.canceladas.plata), `${d.canceladas.pedidos} pedido(s) · no cuentan`);
+  if (d.regalos.pedidos) tile("🎁 Gratis (no es venta)", pesos(d.regalos.valor), `${d.regalos.pedidos} pedido(s) · ${d.regalos.porMotivo.map((m) => `${m.motivo} ${pesos(m.valor)}`).join(" · ")}`);
 
   const canales = $("canales"); canales.innerHTML = "";
   const listaCanales = Object.entries(d.porCanal).sort((x, y) => y[1].plata - x[1].plata);
@@ -290,9 +292,10 @@ function pintar() {
       const h = new Date(v.hora);
       tr.appendChild(el("td", null, (d.desde !== d.hasta ? h.toLocaleDateString("es-CO", { day: "numeric", month: "short", timeZone: "America/Bogota" }) + " " : "") + h.toLocaleTimeString("es-CO", { hour: "numeric", minute: "2-digit", timeZone: "America/Bogota" })));
       const c = el("td"); c.append(`${ESTADOS[v.estado] || ""} #${v.codigo} ${CANALES[v.origen === "whatsapp" && v.entrega === "domicilio" ? "domicilio" : v.origen] || v.origen}`); c.appendChild(el("div", "det", v.detalle)); tr.appendChild(c);
-      const pago = v.estado === "cancelado" ? "—" : v.metodo ? METODOS[v.metodo].split(" ")[0] : v.pagado ? "✅" : "por cobrar";
+      if (v.gratis) c.lastChild.textContent = `🎁 Gratis: ${v.gratis} (valía ${pesos(v.regalado)}) · ` + c.lastChild.textContent;
+      const pago = v.estado === "cancelado" ? "—" : v.gratis ? "🎁" : v.metodo ? METODOS[v.metodo].split(" ")[0] : v.pagado ? "✅" : "por cobrar";
       tr.appendChild(el("td", null, pago)).title = METODOS[v.metodo] || "";
-      tr.appendChild(el("td", "num", pesos(v.total)));
+      tr.appendChild(el("td", "num", v.gratis ? "Gratis" : pesos(v.total)));
       tb.appendChild(tr);
     }
     t.appendChild(tb); ped.appendChild(t);

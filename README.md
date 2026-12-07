@@ -109,3 +109,7 @@ En **/admin → 🍟 Productos y precios** (admin y dueño):
 
 - **🍳 /cocina:** solo **Cola** y **Caja** a la vista (para vender rápido). En **⋮**: 📦 Inventario, 💸 Gastos y entradas, ⚙️ Administración.
 - **⚙️ /admin**, en pestañas: **🏪 Local** (abrir/cerrar, horario, separar), **🍟 Productos** (productos, precios, aviso de inventario), **📊 Ventas** (ventas, gastos, entradas y ganancia; es /ventas por dentro) y **⚙️ Ajustes** (pagos, WhatsApp, Google, claves, empezar de cero).
+
+## 🎁 Gratis (comida del equipo, cortesías, lo que se quemó)
+
+En la **Caja**, al enviar, tocar **🎁 Gratis** y el motivo (Comida del equipo, Cortesía a un cliente, Se quemó o se dañó, Reposición, Prueba, o escribirlo). Se cocina y descuenta inventario como cualquier pedido, pero **no suma a la venta**. En /ventas sale aparte: cuánto valía lo regalado y por qué.

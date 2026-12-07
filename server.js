@@ -3404,6 +3404,9 @@ function crearPedidoCaja(body) {
   if (!items.length) return { error: "Toca al menos un producto." };
   const precioDe = (id) => Number(PRODUCTOS[id].precio) || 0;
   const total = items.reduce((t, i) => t + (precioDe(i.id) + i.adiciones.reduce((u, a) => u + precioDe(a.id) * a.cantidad, 0)) * i.cantidad, 0);
+  // 🎁 Gratis (comida del equipo, cortesía, se quemó…): se cocina y descuenta inventario, pero no es venta
+  const gratis = body?.pago === "gratis" ? cortar(String(body?.motivoGratis || "").replace(/\s+/g, " ").trim(), 80) : "";
+  if (body?.pago === "gratis" && gratis.length < 3) return { error: "Escribe por qué es gratis (ej. comida del equipo)." };
   const codigo = ++contador;
   const s = {
     codigo,
@@ -3415,12 +3418,13 @@ function crearPedidoCaja(body) {
       .map((i) => `${i.cantidad}x ${nombreItem(i)}${i.adiciones.map((a) => ` + ${a.cantidad > 1 ? a.cantidad + " " : ""}${etiquetaAdicion(a.id)}`).join("")}${i.salsas ? ` — ${i.salsas}` : ""}`)
       .join("\n"),
     notas: cortar(String(body?.notas || "").replace(/\s+/g, " ").trim(), 120),
-    total,
+    total: gratis ? 0 : total,
     ts: ahora(),
     llegada: ahora() + MIN_PREPARACION * MIN, // está ahí esperando: se cocina ya
     origen: "caja",
-    pago: ["ok", "al_recoger"].includes(body?.pago) ? body.pago : "al_recoger",
-    metodo: body?.pago === "ok" && ["efectivo", "transferencia"].includes(body?.metodo) ? body.metodo : "",
+    pago: gratis ? "ok" : ["ok", "al_recoger"].includes(body?.pago) ? body.pago : "al_recoger",
+    metodo: !gratis && body?.pago === "ok" && ["efectivo", "transferencia"].includes(body?.metodo) ? body.metodo : "",
+    ...(gratis ? { gratis, valorRegalado: total } : {}),
     estado: "nuevo",
     vistoLuz: false,
     alertado: true, // no se avisa "no lo recogió": está en el local
@@ -3460,9 +3464,10 @@ function corregirPedido(s, body) {
   s.total = valorDe(s.items);
   s.lista = s.items.map(lineaItem).join("\n");
   if (s.estado === "listo" && nuevos.some((i) => !esBebida(i.id))) { s.estado = "preparando"; s.vistoLuz = false; }
+  if (s.gratis) { s.valorRegalado = s.total; s.total = 0; } // sigue siendo gratis
   // Plata: si ya había pagado algo, queda debiendo la diferencia o hay que devolverle
   s.devolver = 0;
-  if (pagado > 0) {
+  if (pagado > 0 && !s.gratis) {
     if (s.total > pagado) { s.pago = "al_recoger"; s.debe = s.total - pagado; }
     else { s.pago = "ok"; s.debe = 0; s.devolver = pagado - s.total; }
   }
@@ -3484,14 +3489,15 @@ function agregarAPedido(s, body) {
   const valor = nuevos.reduce((t, i) => t + (precioDe(i.id) + i.adiciones.reduce((u, a) => u + precioDe(a.id) * a.cantidad, 0)) * i.cantidad, 0);
   if (s.inv) moverInventario(nuevos, 1); // lo de antes ya estaba descontado
   s.items = [...s.items, ...nuevos];
-  s.total += valor;
+  if (s.gratis) s.valorRegalado = (s.valorRegalado || 0) + valor; // lo que se agrega a un gratis también es gratis
+  else s.total += valor;
   s.lista = s.items
     .map((i) => `${i.cantidad}x ${nombreItem(i)}${i.adiciones.map((a) => ` + ${a.cantidad > 1 ? a.cantidad + " " : ""}${etiquetaAdicion(a.id)}`).join("")}${i.salsas ? ` — ${i.salsas}` : ""}`)
     .join("\n");
   // Si agregan comida a un pedido listo, vuelve a cocina; si es solo bebida, sigue como estaba
   if (s.estado === "listo" && nuevos.some((i) => !esBebida(i.id))) { s.estado = "preparando"; s.vistoLuz = false; }
   // Si ya había pagado, queda debiendo solo lo agregado (se cobra con los botones 💵 / 📲 de siempre)
-  if (s.pago === "ok") { s.pago = "al_recoger"; s.debe = (s.debe || 0) + valor; }
+  if (s.pago === "ok" && !s.gratis) { s.pago = "al_recoger"; s.debe = (s.debe || 0) + valor; }
   s.agregados = (s.agregados || 0) + 1;
   s.actualizado = ahora();
   guardarEstado();
@@ -3544,6 +3550,8 @@ function colaCocina() {
     piezas: piezasCocina(s.items),
     lineas: (s.items || []).map((i) => ({ texto: lineaItem({ ...i, cantidad: 1 }).replace(/^1x /, ""), cantidad: i.cantidad, precio: (Number(PRODUCTOS[i.id]?.precio) || 0) + (i.adiciones || []).reduce((u, a) => u + (Number(PRODUCTOS[a.id]?.precio) || 0) * a.cantidad, 0) })),
     devolver: s.devolver || 0,
+    gratis: s.gratis || "",
+    valorRegalado: s.valorRegalado || 0,
   }));
   for (const c of clientes.values()) {
     const p = c.pedido;
@@ -3967,8 +3975,9 @@ function fotoVenta(p, origen) {
     domicilio: Number(p.domicilio) || 0,
     total: Number(p.total) || 0,
     estado,
-    metodo,
+    metodo: p.gratis ? "gratis" : metodo,
     pagado: origen === "whatsapp" ? estado === "entregado" || Boolean(p.pagoVerificado) : p.pago === "ok" || estado === "entregado",
+    ...(p.gratis ? { gratis: p.gratis, regalado: Number(p.valorRegalado) || 0 } : {}),
   };
 }
 
@@ -3997,7 +4006,10 @@ function revisarVentas() {
 function resumenVentas(desde, hasta) {
   const dentro = (v) => { const f = fechaBogota(v.ts); return f >= desde && f <= hasta; };
   const todas = [...ventas.values()].filter(dentro).sort((a, b) => a.ts - b.ts);
-  const validas = todas.filter((v) => v.estado !== "cancelado");
+  const validas = todas.filter((v) => v.estado !== "cancelado" && !v.gratis); // lo regalado no es venta
+  const regalados = todas.filter((v) => v.estado !== "cancelado" && v.gratis);
+  const porMotivo = {};
+  for (const v of regalados) { const k = v.gratis.toLowerCase(); (porMotivo[k] ||= { motivo: v.gratis, pedidos: 0, valor: 0 }); porMotivo[k].pedidos++; porMotivo[k].valor += v.regalado || 0; }
   const canceladas = todas.filter((v) => v.estado === "cancelado");
   const suma = (l) => l.reduce((t, v) => t + v.total, 0);
   const grupo = (l, clave) => {
@@ -4041,13 +4053,14 @@ function resumenVentas(desde, hasta) {
     pendientes: validas.filter((v) => v.estado === "pendiente").length,
     sinPagar: validas.filter((v) => !v.pagado).reduce((t, v) => t + v.total, 0),
     canceladas: { pedidos: canceladas.length, plata: suma(canceladas) },
+    regalos: { pedidos: regalados.length, valor: regalados.reduce((t, v) => t + (v.regalado || 0), 0), porMotivo: Object.values(porMotivo).sort((a, b) => b.valor - a.valor) },
     anterior: { desde: antesDesde, hasta: antesHasta, plata: suma(anteriores), pedidos: anteriores.length, aEstaHora: enCurso },
     porCanal: grupo(validas, (v) => (v.origen === "whatsapp" && v.entrega === "domicilio" ? "domicilio" : v.origen)),
     porMetodo: grupo(validas, (v) => v.metodo || "sin_dato"),
     productos: Object.values(productos).sort((a, b) => b.unidades - a.unidades || b.plata - a.plata),
     porHora,
     porDia,
-    lista: todas.slice(-400).reverse().map((v) => ({ codigo: v.codigo, hora: v.ts, origen: v.origen, entrega: v.entrega, total: v.total, estado: v.estado, metodo: v.metodo, pagado: v.pagado, detalle: v.lineas.map(([n, c]) => `${c}x ${n}`).join(", ") })),
+    lista: todas.slice(-400).reverse().map((v) => ({ codigo: v.codigo, hora: v.ts, origen: v.origen, entrega: v.entrega, total: v.total, estado: v.estado, metodo: v.metodo, pagado: v.pagado, gratis: v.gratis || "", regalado: v.regalado || 0, detalle: v.lineas.map(([n, c]) => `${c}x ${n}`).join(", ") })),
   };
 }
 
@@ -4058,7 +4071,7 @@ function csvVentas(desde, hasta) {
     const f = fechaBogota(v.ts);
     if (f < desde || f > hasta) continue;
     const hora = new Date(v.ts + HORA_BOGOTA).toISOString().slice(11, 16);
-    filas.push([f, hora, v.codigo, v.origen, v.entrega, v.estado, v.metodo || "", v.domicilio, v.total, q(v.lineas.map(([n, c]) => `${c}x ${n}`).join(", "))].join(","));
+    filas.push([f, hora, v.codigo, v.origen, v.entrega, v.estado, v.gratis ? q(`gratis: ${v.gratis} (valía ${v.regalado})`) : v.metodo || "", v.domicilio, v.total, q(v.lineas.map(([n, c]) => `${c}x ${n}`).join(", "))].join(","));
   }
   return "﻿" + filas.join("\n"); // el BOM hace que Excel lea bien las tildes
 }
@@ -4500,11 +4513,13 @@ app.post("/api/cocina/:codigo/:accion", async (req, res) => {
   if (accion === "corregir") {
     const r = corregirPedido(s, req.body);
     if (r.error) return res.status(400).json({ error: r.error });
+    if (s.gratis) return res.json({ ok: true, mensaje: `✏️ #${codigo} corregido · 🎁 sigue gratis (vale ${pesos(s.valorRegalado)})` });
     return res.json({ ok: true, mensaje: `✏️ #${codigo} corregido: ${pesos(r.antes)} → ${pesos(s.total)}${r.devolver ? `. Hay que devolverle ${pesos(r.devolver)}` : s.debe ? `. Falta cobrar ${pesos(s.debe)}` : ""}` });
   }
   if (accion === "agregar") {
     const r = agregarAPedido(s, req.body);
     if (r.error) return res.status(400).json({ error: r.error });
+    if (s.gratis) return res.json({ ok: true, mensaje: `➕ Agregado al #${codigo} · 🎁 también gratis (${pesos(r.valor)})` });
     return res.json({ ok: true, mensaje: `➕ Agregado al #${codigo} (${pesos(r.valor)}). Total: ${pesos(s.total)}` });
   }
   if (s && ["pagook", "pagomal"].includes(accion)) {
