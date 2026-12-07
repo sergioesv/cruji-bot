@@ -3698,6 +3698,19 @@ async function confirmoCelular(num, texto) {
     await enviarTexto(num, `✅ ¡Listo! Número confirmado.\nVuelve a la página: tu pedido ya quedó separado 🍟`);
     return true;
   }
+  // WhatsApp a veces oculta el número y manda un ID anónimo ("CO.123…"): no se puede comparar el número,
+  // así que vale el código correcto y ese WhatsApp queda asociado al celular del pedido.
+  if (!/^\d+$/.test(num)) {
+    for (const [tel, x] of codigos) {
+      if (x.codigo === dado && ahora() <= x.expira) {
+        marcarVerificado(tel);
+        celulares[tel].whatsappOculto = num;
+        console.log(`🔐 ${tel} confirmó desde un WhatsApp con número oculto (${num})`);
+        await enviarTexto(num, `✅ ¡Listo! Número confirmado.\nVuelve a la página: tu pedido ya quedó separado 🍟`);
+        return true;
+      }
+    }
+  }
   // El código es de otro número: escribió desde un WhatsApp distinto al que puso en la página
   for (const [tel, x] of codigos) {
     if (x.codigo === dado && ahora() <= x.expira) {
