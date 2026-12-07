@@ -3620,7 +3620,8 @@ const PLANTILLA_CODIGO = String(env.WA_PLANTILLA_CODIGO || "codigo_verificacion"
 const IDIOMA_PLANTILLA = String(env.WA_PLANTILLA_IDIOMA || "es").trim();
 const codigos = new Map(); // tel → { codigo, expira, intentos, envios: [ts] }
 const MIN_CODIGO = 10; // minutos que dura un código
-const necesitaCodigo = (tel) => VERIFICAR_CELULAR && !celulares[tel]?.verificado && !(celulares[tel]?.recogidos > 0);
+const esNumeroPrueba = (tel) => (NEGOCIO.numerosPrueba || []).some((n) => { const d = String(n).replace(/\D/g, ""); return d && (d.length === 10 ? "57" + d : d) === tel; });
+const necesitaCodigo = (tel) => VERIFICAR_CELULAR && (esNumeroPrueba(tel) || (!celulares[tel]?.verificado && !(celulares[tel]?.recogidos > 0)));
 function revisarCodigo(tel, dado) {
   const c = codigos.get(tel);
   if (!c || ahora() > c.expira) return "El código venció. Toca «Mandar otro código».";
