@@ -138,6 +138,7 @@ Con `botTomaPedidos: false` en `menu.js` (así está ahora):
 - **Si no puede usar la página** ("no tengo datos", "no me abre", "me lo anotas") o pide hablar con alguien, tiene una queja o quiere cancelar, le da el WhatsApp y el teléfono de **Andrés** (`atiende` y `telefonoPublico` en `menu.js`).
 - Sigue procesando los mensajes **"Confirmo mi pedido…"** de la verificación del celular.
 - Para volver a que tome pedidos completos: `botTomaPedidos: true`.
+- **Domicilios:** con `domicilios: false` (así está ahora) el bot dice claro que no hay domicilios, solo para recoger, y manda el link. Cuando tengan domicilios, se cambia a `true` y se llenan `barrios` / tarifas.
 
 En la página, el botón **💬 Escríbenos** lleva al WhatsApp de Andrés, no al bot.
 
