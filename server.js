@@ -4079,7 +4079,7 @@ const CATEGORIAS_GASTO = {
 // Entradas de plata que no son ventas. "ganancia: false" = entra al cajón pero no es plata ganada (base, aportes, préstamos, propinas).
 const CATEGORIAS_INGRESO = {
   base: { nombre: "Base de caja", emoji: "💵", ejemplos: "plata para dar vueltas al abrir" },
-  aporte: { nombre: "Aporte del dueño", emoji: "👤", ejemplos: "plata que puso el dueño para compras" },
+  aporte: { nombre: "Aporte de socio", emoji: "👤", ejemplos: "plata que mete un socio o accionista (escribe su nombre)" },
   prestamo: { nombre: "Préstamo", emoji: "🏦", ejemplos: "plata prestada" },
   propinas: { nombre: "Propinas", emoji: "🙏", ejemplos: "propinas para el equipo" },
   otras_ventas: { nombre: "Venta de otras cosas", emoji: "♻️", ganancia: true, ejemplos: "aceite usado, reciclaje, cajas" },

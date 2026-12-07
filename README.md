@@ -93,7 +93,7 @@ Para activar el pago anticipado pega tu enlace en `menu.js` → `enlacePago` (o 
 - **Admin y dueño** (📊 /ventas → Gastos y ganancia): anotan con cualquier fecha (arriendo, nómina, recibos), borran y descargan el Excel de gastos.
 - Tipos: 🥔 Materia prima · 🥡 Empaques · 🧽 Aseo · 💡 Servicios · 🏠 Arriendo · 👥 Nómina · 🛠️ Mantenimiento · 📦 Otros.
 - /ventas muestra: **Ventas − (materia prima + empaques) = lo que deja la comida**, y **− lo demás = ganancia**. En el cuadre: *efectivo que debe haber* = efectivo cobrado − gastos pagados con la caja.
-- **➕ Entró plata** (misma pestaña, ahora 💸 Plata): plata que no es venta. 💵 Base de caja, 👤 Aporte del dueño, 🏦 Préstamo y 🙏 Propinas cuentan en la caja pero **no** como ganancia; ♻️ Venta de otras cosas (aceite usado, reciclaje) y 📦 Otro ingreso **sí** suman a la ganancia.
+- **💰 Entradas** (pestaña al lado de 💸 Gastos, y botón 💰 Entrada de dinero en /ventas): plata que no es venta. 👤 Aporte de socio (accionista), 💵 Base de caja, 🏦 Préstamo y 🙏 Propinas cuentan en la caja pero **no** como ganancia; ♻️ Venta de otras cosas (aceite usado, reciclaje) y 📦 Otro ingreso **sí** suman a la ganancia.
 - Efectivo que debe haber = efectivo cobrado + entradas a la caja − gastos pagados con la caja.
 - Se guardan en `gastos.json` (en el volumen). "Empezar de cero" no los borra.
 

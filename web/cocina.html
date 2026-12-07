@@ -18,7 +18,7 @@
   @keyframes par { 50% { opacity:.25; } }
   #visto { background:#ffd43b; color:#000; border:none; border-radius:10px; padding:10px 12px; font-weight:800; cursor:pointer; }
   nav { display:flex; background:#0b0b0b; position:sticky; top:59px; z-index:4; }
-  nav button { flex:1; padding:12px; background:none; border:none; border-bottom:3px solid transparent; color:#aaa; font-size:1rem; font-weight:700; cursor:pointer; }
+  nav button { flex:1; padding:10px 2px; background:none; border:none; border-bottom:3px solid transparent; color:#aaa; font-size:.88rem; font-weight:700; cursor:pointer; min-width:0; }
   nav button.sel { color:#fff; border-bottom-color:#ff6a00; }
   main { padding:12px; max-width:760px; margin:0 auto; }
   .aviso-pagos { background:#14264d; border:1px solid #4d8dff; color:#cfe0ff; border-radius:12px; padding:10px 14px; margin-bottom:12px; font-weight:700; }
@@ -144,7 +144,7 @@
   <button id="visto">💡 Ya lo vi</button>
   <a href="/admin" title="Ajustes (clave de administrador)" style="text-decoration:none;font-size:1.4rem">⚙️</a>
 </header>
-<nav><button id="tCola" class="sel">🍳 Cola</button><button id="tCaja">➕ Caja</button><button id="tInv">📦 Inventario</button><button id="tGas">💸 Plata</button></nav>
+<nav><button id="tCola" class="sel">🍳 Cola</button><button id="tCaja">➕ Caja</button><button id="tInv">📦 Inventario</button><button id="tGas">💸 Gastos</button><button id="tEnt">💰 Entradas</button></nav>
 
 <main id="vCola"><div class="vacio">Cargando…</div></main>
 
@@ -169,7 +169,7 @@
   <div id="inv"><div class="vacio">Cargando…</div></div>
 </main>
 <main id="vGas" class="oculto">
-  <div class="pagos-caja tipo-mov" id="gTipo">
+  <div class="pagos-caja tipo-mov oculto" id="gTipo">
     <button type="button" data-t="gasto" class="sel">➖ Salió plata<small>compras y pagos</small></button>
     <button type="button" data-t="ingreso">➕ Entró plata<small>que no es venta</small></button>
   </div>
@@ -212,23 +212,28 @@ function pitar(veces = 2, frec = 880) {
 
 // ---------- Pestañas ----------
 function pestana(cual) {
-  for (const [t, v, n] of [["tCola", "vCola", "cola"], ["tCaja", "vCaja", "caja"], ["tInv", "vInv", "inv"], ["tGas", "vGas", "gas"]]) {
+  for (const [t, v, n] of [["tCola", "vCola", "cola"], ["tCaja", "vCaja", "caja"], ["tInv", "vInv", "inv"]]) {
     $(t).classList.toggle("sel", cual === n); $(v).classList.toggle("oculto", cual !== n);
   }
+  // Gastos y Entradas usan la misma pantalla
+  $("tGas").classList.toggle("sel", cual === "gas"); $("tEnt").classList.toggle("sel", cual === "ent");
+  $("vGas").classList.toggle("oculto", cual !== "gas" && cual !== "ent");
+  if (cual === "gas" || cual === "ent") { const t = cual === "ent" ? "ingreso" : "gasto"; if (gTipo !== t) { gTipo = t; gCat = ""; } }
   if (cual === "caja") cargarMenu(); // se recarga: pudo cambiar lo que hay
   if (cual === "inv") cargarInventario();
-  if (cual === "gas") cargarGastos();
+  if (cual === "gas" || cual === "ent") cargarGastos();
 }
 $("tCola").onclick = () => pestana("cola");
 $("tCaja").onclick = () => { agregarA = null; pestana("caja"); pintarModoCaja(); };
 $("tInv").onclick = () => pestana("inv");
 $("tGas").onclick = () => pestana("gas");
+$("tEnt").onclick = () => pestana("ent");
 
 // ---------- 💸 Gastos y compras ----------
 let gCat = "", gPago = "caja", gTipo = "gasto", gCategorias = {}, gCatGasto = {}, gCatIngreso = {};
 const TEXTO_MOV = {
   gasto: { ayuda: "Anota cada compra o pago. Si la plata salió <b>de la caja</b>, márcalo para que el cuadre dé bien.", que: "¿Qué compraste? Ej: 3 kg de papa", caja: "💵 Plata de la caja", otro: "📲 Transferencia / otra plata", boton: "Guardar gasto", paso: "1. Elige qué tipo de gasto es:" },
-  ingreso: { ayuda: "Plata que entra y <b>no es una venta</b>: la base para dar vueltas, plata que puso el dueño, venta de aceite usado… Si entró al cajón, márcalo para que el cuadre dé bien.", que: "¿De qué es? Ej: base del día", caja: "💵 Entró a la caja", otro: "📲 Transferencia / otra cuenta", boton: "Guardar entrada", paso: "1. Elige de dónde viene la plata:" },
+  ingreso: { ayuda: "Plata que entra y <b>no es una venta</b>: lo que mete un socio para compras, la base para dar vueltas, venta de aceite usado… Si entró al cajón, márcalo para que el cuadre dé bien.", que: "¿De qué es? Ej: aporte de Juan para compras", caja: "💵 Entró a la caja", otro: "📲 Transferencia / otra cuenta", boton: "Guardar entrada", paso: "1. Elige de dónde viene la plata:" },
 };
 function pintarTipo() {
   const t = TEXTO_MOV[gTipo];
@@ -262,8 +267,8 @@ function pintarGastos(d) {
   const I = d.ingresos || { total: 0, aCaja: 0 };
   $("gTitulo").textContent = "Hoy · salió " + pesos(d.total) + (I.total ? " · entró " + pesos(I.total) : "") + (d.deCaja || I.aCaja ? " · en la caja: " + (I.aCaja ? "+" + pesos(I.aCaja) + " " : "") + (d.deCaja ? "−" + pesos(d.deCaja) : "") : "");
   const l = $("gLista"); l.innerHTML = "";
-  const movs = d.movimientos || d.lista;
-  if (!movs.length) { l.innerHTML = '<div class="vacio">Hoy no se ha anotado nada.</div>'; return; }
+  const movs = (d.movimientos || d.lista).filter((g) => (g.tipo === "ingreso") === (gTipo === "ingreso")); // cada pestaña muestra lo suyo
+  if (!movs.length) { l.innerHTML = '<div class="vacio">' + (gTipo === "ingreso" ? "Hoy no se ha anotado ninguna entrada." : "Hoy no se ha anotado ningún gasto.") + "</div>"; return; }
   for (const g of movs) {
     const ing = g.tipo === "ingreso";
     const c = (ing ? gCatIngreso : gCatGasto)[g.cat] || { emoji: "", nombre: g.cat };
