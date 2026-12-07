@@ -64,6 +64,12 @@
   section.marco { background:none; padding:0; margin:0 -12px; }
   #marcoVentas { display:block; width:100%; border:0; min-height:600px; }
   .fuera-tab { display:none !important; }
+  .cel-buscar { display:flex; gap:6px; align-items:center; }
+  .cel-buscar input { flex:1; margin:0 !important; }
+  .cel { display:flex; align-items:center; gap:10px; padding:9px 2px; border-top:1px solid #2e2e2e; }
+  .cel .n { flex:1; font-weight:700; } .cel .n small { display:block; color:#9a9a9a; font-weight:400; font-size:.8rem; }
+  .cel .n .bloq { color:#ff8a8a; }
+  .cel button { padding:8px 10px; font-size:.85rem; }
   .oculto { display:none !important; }
 </style>
 </head>
@@ -110,6 +116,13 @@
     <div id="dias"></div>
     <div class="fila-botones"><button class="b b-gris" id="copiarLunes">Copiar el horario del lunes a los días abiertos</button></div>
     <div class="vista" id="vistaHorario"></div>
+  </section>
+
+  <section data-tab="local">
+    <h2>📵 Clientes que separan y no vienen</h2>
+    <p class="ayuda" id="celAyuda">Cuando en la cola tocan <b>🚫 No vino</b>, queda anotado en el celular. Al que no viene varias veces se le bloquea separar por la página (puede pedir por WhatsApp o en el local).</p>
+    <div class="cel-buscar"><input type="tel" id="celNuevo" placeholder="Bloquear un celular: 300 123 4567" maxlength="13"><button class="b b-rojo" id="celBloquear">🚫 Bloquear</button></div>
+    <div id="celLista"><div class="vacio">Cargando…</div></div>
   </section>
 
   <section data-tab="local">
@@ -366,6 +379,47 @@ async function guardarProd(cuerpo) {
 }
 $("pNuevo").onclick = () => abrirForm(null);
 
+// ---------- 📵 Celulares ----------
+const fmtCel = (t) => String(t).replace(/^57/, "").replace(/(\d{3})(\d{3})(\d{4})/, "$1 $2 $3");
+let verTodosCel = false;
+async function cargarCelulares() {
+  const r = await fetch("/api/celulares?clave=" + encodeURIComponent(clave)).catch(() => null);
+  const d = r ? await r.json().catch(() => ({})) : {};
+  if (!r || !r.ok) { $("celLista").innerHTML = '<div class="vacio">No se pudo cargar.</div>'; return; }
+  pintarCelulares(d);
+}
+function pintarCelulares(d) {
+  const cont = $("celLista"); cont.innerHTML = "";
+  const todos = d.celulares;
+  const importantes = todos.filter((c) => c.bloqueado || c.noVino > 0);
+  const lista = verTodosCel ? todos : importantes;
+  if (!lista.length) cont.appendChild(el("p", "ayuda", todos.length ? "Nadie ha dejado de venir. 👌" : "Todavía no hay pedidos de la página."));
+  for (const c of lista) {
+    const f = el("div", "cel"), n = el("div", "n", (c.nombre || "Sin nombre") + " · " + fmtCel(c.tel));
+    const det = `pidió ${c.pedidos} · recogió ${c.recogidos} · no vino ${c.noVino}${c.cancelados ? " · canceló " + c.cancelados : ""}`;
+    n.appendChild(el("small", null, det));
+    if (c.bloqueado) n.appendChild(el("small", "bloq", "🚫 Bloqueado en la página " + (c.porque === "auto" ? "(solo, por no venir)" : "(a mano)")));
+    const b = el("button", "b " + (c.bloqueado ? "b-verde" : "b-gris"), c.bloqueado ? "Desbloquear" : "Bloquear");
+    b.onclick = () => cambiarCel(c.tel, !c.bloqueado, c.nombre);
+    const w = el("a", null, "💬"); w.href = "https://wa.me/" + c.tel; w.target = "_blank"; w.rel = "noopener"; w.title = "Escribirle por WhatsApp"; w.style.textDecoration = "none";
+    f.append(n, w, b); cont.appendChild(f);
+  }
+  if (todos.length > importantes.length || verTodosCel) {
+    const m = el("button", "b b-gris", verTodosCel ? "Ver solo los que no vienen" : `Ver todos los celulares (${todos.length})`);
+    m.style.marginTop = "8px"; m.onclick = () => { verTodosCel = !verTodosCel; pintarCelulares(d); };
+    cont.appendChild(m);
+  }
+}
+async function cambiarCel(tel, bloqueado, nombre) {
+  if (!bloqueado && !confirm("¿Desbloquear " + (nombre || fmtCel(tel)) + "? Vuelve a poder separar por la página y se le borran los 'no vino'.")) return;
+  const r = await fetch("/api/celulares?clave=" + encodeURIComponent(clave), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tel, bloqueado }) }).catch(() => null);
+  const d = r ? await r.json().catch(() => ({})) : {};
+  if (!r || !r.ok) return toast(d.error || "No se pudo cambiar", "#ff6b6b");
+  toast(bloqueado ? "🚫 Bloqueado: ya no puede separar por la página" : "✅ Desbloqueado");
+  pintarCelulares(d);
+}
+$("celBloquear").onclick = () => { const t = $("celNuevo").value.replace(/\D/g, ""); if (t.length !== 10) return toast("Escribe el celular (10 números)", "#ff6b6b"); cambiarCel(t, true); $("celNuevo").value = ""; };
+
 function pintar() {
   horario = datos.horario.map((h) => (h ? { ...h } : null));
   for (const c of CAMPOS) {
@@ -386,6 +440,7 @@ function pintar() {
   pintarEstado();
   pintarDias();
   if (!prods.length) cargarProductos();
+  cargarCelulares();
   cambios = false; $("guardar").disabled = true;
   $("app").classList.add("oculto"); $("form").classList.remove("oculto"); $("barra").classList.remove("oculto");
   $("tabs").classList.remove("oculto"); ajustarTabs(); irTab(tab);

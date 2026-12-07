@@ -113,3 +113,10 @@ En **/admin → 🍟 Productos y precios** (admin y dueño):
 ## 🎁 Gratis (comida del equipo, cortesías, lo que se quemó)
 
 En la **Caja**, al enviar, tocar **🎁 Gratis** y el motivo (Comida del equipo, Cortesía a un cliente, Se quemó o se dañó, Reposición, Prueba, o escribirlo). Se cocina y descuenta inventario como cualquier pedido, pero **no suma a la venta**. En /ventas sale aparte: cuánto valía lo regalado y por qué.
+
+## 📵 Clientes que separan y no vienen
+
+- En la cola, los pedidos de la página tienen **🚫 No vino** (también por WhatsApp: `/cancelar 23 novino`). Queda anotado en el celular del cliente.
+- Cada celular lleva: pidió, recogió, no vino, canceló.
+- **Bloqueo automático:** a las **2** veces que no viene (si no ha recogido más veces de las que falló) ya no puede separar por la página; el equipo recibe un aviso. Puede seguir pidiendo por WhatsApp o en el local.
+- **/admin → 🏪 Local → 📵:** lista de los que no vienen y bloqueados, bloquear un número a mano, desbloquear (le borra los "no vino") y ver todos.
