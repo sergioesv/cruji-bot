@@ -84,11 +84,39 @@
   .pago.ok { border-color:var(--ok); background:rgba(92,242,122,.08); }
   .pago-btn { display:block; text-align:center; padding:13px; border-radius:12px; background:var(--cian); color:#fff; font-weight:800; text-decoration:none; margin-top:8px; cursor:pointer; }
   .pago-btn.sec { background:transparent; border:1px solid var(--cian); color:var(--cian); }
-  .codigo { font-size:2.6rem; font-weight:800; color:var(--cian); text-shadow:0 0 12px rgba(77,141,255,.7); }
-  .pasos { display:flex; justify-content:space-between; margin:22px 0; }
-  .pasos div { flex:1; text-align:center; font-size:.85rem; color:#5d544c; }
-  .pasos div.hecho { color:var(--ok); font-weight:700; text-shadow:0 0 8px rgba(92,242,122,.5); }
   .caja { background:var(--tarjeta); border:1px solid var(--borde); border-radius:14px; padding:14px; text-align:left; margin-top:14px; }
+  /* Pantalla de pedido separado */
+  .est-cab { display:flex; flex-direction:column; align-items:center; gap:10px; padding-top:6px; }
+  .est-check { width:56px; height:56px; border-radius:50%; background:linear-gradient(135deg,#ff6a00,#ff4500); display:grid; place-items:center; font-size:1.6rem; box-shadow:0 8px 24px rgba(255,85,0,.3); }
+  .est-check.listo { background:linear-gradient(135deg,#22c55e,#16a34a); box-shadow:0 8px 24px rgba(34,197,94,.35); }
+  .est-check.cancelado { background:#3a332d; box-shadow:none; }
+  .estado h2#estTitulo { margin:0; font-size:1.5rem; }
+  .est-pill { display:inline-flex; gap:6px; background:#1e1e1e; border:1px solid #2e2e2e; color:var(--suave); font-size:.9rem; font-weight:600; padding:6px 14px; border-radius:999px; }
+  .est-pill b { color:var(--tinta); font-size:1.05rem; }
+  .est-card { background:var(--tarjeta); border:1px solid var(--borde); border-radius:18px; padding:18px; text-align:left; margin-top:14px; }
+  .est-top { display:flex; justify-content:space-between; align-items:baseline; gap:8px; margin-bottom:18px; font-weight:700; }
+  .est-top span:last-child { color:var(--suave); font-weight:500; font-size:.92rem; text-align:right; }
+  .est-top b { color:var(--tinta); }
+  .stepper { position:relative; display:grid; grid-template-columns:repeat(3,1fr); text-align:center; }
+  .stepper-track { position:absolute; top:7px; left:16.66%; right:16.66%; height:3px; background:#2f2f2f; }
+  .stepper-fill { height:100%; width:0; background:linear-gradient(90deg,var(--marca),var(--marca2)); transition:width .35s ease; }
+  .paso { position:relative; display:flex; flex-direction:column; align-items:center; gap:8px; font-size:.82rem; color:var(--suave); line-height:1.25; }
+  .paso i { width:17px; height:17px; border-radius:50%; background:#3a3a3a; border:3px solid var(--tarjeta); }
+  .paso.hecho i { background:var(--marca); }
+  .paso.hecho { color:#e5e7eb; }
+  .paso.activo i { background:var(--marca2); box-shadow:0 0 0 5px rgba(251,191,36,.22); }
+  .paso.activo { color:var(--marca2); font-weight:700; }
+  .est-texto { margin:16px 0 0; color:var(--suave); font-size:.92rem; text-align:center; }
+  .est-item { display:flex; justify-content:space-between; gap:10px; padding:6px 0; }
+  .est-item b { color:#d1d5db; min-width:26px; display:inline-block; }
+  .est-item span:last-child { white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .est-notas { color:var(--suave); font-size:.88rem; margin-top:4px; }
+  .est-total { border-top:1px solid var(--borde); margin-top:12px; padding-top:12px; font-weight:800; color:var(--marca2); display:flex; justify-content:space-between; gap:10px; }
+  .est-total small { color:var(--suave); font-weight:600; }
+  .est-mapa { width:100%; height:195px; border:0; border-radius:14px; margin-top:10px; filter:invert(90%) hue-rotate(180deg) brightness(.95); background:#1c2229; }
+  .est-btn { display:flex; align-items:center; justify-content:center; gap:10px; padding:14px; border-radius:14px; font-weight:700; text-decoration:none; margin-top:12px; background:#141414; }
+  .est-btn.mapa { color:var(--marca2); border:1.5px solid rgba(255,122,0,.75); }
+  .est-btn.wa { color:#4ade80; border:1.5px solid rgba(34,197,94,.55); }
   .oculto { display:none !important; }
   .pie { max-width:520px; margin:0 auto; padding:8px 16px 40px; display:flex; gap:14px; align-items:flex-start; color:var(--suave); font-size:.95rem; border-top:1px solid var(--borde); padding-top:20px; }
   .pie-logo { width:64px; height:auto; flex:none; }
@@ -140,19 +168,25 @@
 
 <main id="vistaEstado" class="oculto">
   <div class="estado">
-    <div class="icono" id="estIcono">⏳</div>
-    <div>Tu pedido</div>
-    <div class="codigo" id="estCodigo">#</div>
-    <h2 id="estTitulo"></h2>
-    <p id="estTexto"></p>
-    <div class="pasos">
-      <div id="p1">✔ Separado</div><div id="p2">🔥 En cocina</div><div id="p3">✅ Listo</div>
+    <div class="est-cab">
+      <div class="est-check" id="estIcono">✓</div>
+      <h2 id="estTitulo"></h2>
+      <div class="est-pill">Tu número: <b id="estCodigo">#</b></div>
     </div>
-    <div class="caja">
-      <div id="estLista" style="white-space:pre-line"></div>
-      <div style="margin-top:6px"><b>Total: <span id="estTotal"></span></b> · <span id="estPagoTxt">pagas al recoger</span></div>
-      <div id="estDireccion" style="margin-top:6px"></div>
-    </div>
+    <section class="est-card" aria-label="Estado del pedido">
+      <div class="est-top"><span>Estado del pedido</span><span id="estHora"></span></div>
+      <div class="stepper">
+        <div class="stepper-track"><div class="stepper-fill" id="estBarra"></div></div>
+        <div class="paso" id="p1"><i></i>Recibido</div>
+        <div class="paso" id="p2"><i></i>En preparación</div>
+        <div class="paso" id="p3"><i></i>Listo para<br>recoger</div>
+      </div>
+      <p class="est-texto" id="estTexto"></p>
+    </section>
+    <section class="est-card" aria-label="Resumen del pedido">
+      <div id="estLista"></div>
+      <div class="est-total"><span id="estPagoTxt">Total a pagar al recoger</span><span id="estTotal"></span></div>
+    </section>
     <div class="pago oculto" id="pago">
       <b id="pagoTitulo">💳 ¿Quieres pagar de una y no hacer fila?</b>
       <p id="pagoTexto"></p>
@@ -162,6 +196,12 @@
       </div>
       <div class="error" id="pagoError"></div>
     </div>
+    <section class="est-card" aria-label="Ubicación del local" id="estUbicacion">
+      <b id="estDireccion"></b>
+      <iframe class="est-mapa" id="estMapa" title="Mapa del local" loading="lazy" referrerpolicy="no-referrer-when-downgrade" hidden></iframe>
+      <a class="est-btn mapa" id="estComoLlegar" target="_blank" rel="noopener">🗺️ Abrir en Google Maps</a>
+      <a class="est-btn wa" id="estWhatsapp" target="_blank" rel="noopener" hidden>💬 Escribirnos por WhatsApp</a>
+    </section>
     <p style="margin-top:18px"><small style="color:var(--suave)">Deja esta página abierta: se actualiza sola.</small></p>
     <p><a href="#" id="otroPedido">Hacer otro pedido</a></p>
   </div>
@@ -537,8 +577,8 @@ $("separar").onclick = async () => {
 };
 
 const TEXTOS = {
-  nuevo: ["⏳", "¡Separado!", (d) => `Te esperamos a las ${d.horaLlegada} ⏰ Lo empezamos a preparar justo antes de que llegues.`],
-  preparando: ["🔥", "Ya lo estamos preparando", (d) => `Te esperamos a las ${d.horaLlegada} ⏰`],
+  nuevo: ["⏳", "¡Separado!", () => "Lo empezamos a preparar justo antes de que llegues, para que lo recibas calientico 🔥"],
+  preparando: ["🔥", "Ya lo estamos preparando", () => "Ya está en la cocina. Al llegar dices tu nombre o tu número."],
   listo: ["✅", "¡Tu pedido está listo!", () => "Pasa a recogerlo: dices tu nombre o el número de arriba."],
   entregado: ["🤝", "Entregado", () => "¡Gracias! Que lo disfrutes 💛"],
   cancelado: ["😔", "Pedido cancelado", () => "Tuvimos que cancelarlo. Si quieres, haz otro pedido o escríbenos."],
@@ -547,15 +587,41 @@ const TEXTOS = {
 let ultimoEstado = null;
 function pintarEstado(d) {
   const [icono, titulo, texto] = TEXTOS[d.estado] || TEXTOS.nuevo;
-  $("estIcono").textContent = icono;
+  const nombre = String(d.nombre || "").trim().split(/\s+/)[0];
+  $("estIcono").textContent = { listo: "✓", entregado: "🤝", cancelado: "✕" }[d.estado] || "✓";
+  $("estIcono").className = "est-check " + (["listo", "entregado"].includes(d.estado) ? "listo" : d.estado === "cancelado" ? "cancelado" : "");
   $("estCodigo").textContent = "#" + d.codigo;
-  $("estTitulo").textContent = titulo;
+  $("estTitulo").textContent = d.estado === "nuevo" && nombre ? `¡Pedido separado, ${nombre}!` : titulo;
   $("estTexto").textContent = texto(d);
-  $("estLista").textContent = d.lista + (d.notas ? ` · ${d.notas}` : "");
+  $("estHora").innerHTML = "";
+  if (["nuevo", "preparando"].includes(d.estado) && d.horaLlegada) {
+    $("estHora").append("Te esperamos a las ");
+    const b = document.createElement("b"); b.textContent = d.horaLlegada; $("estHora").append(b);
+  }
+  // Productos con precio (se arma con textContent: nada de lo que escribe el cliente se vuelve HTML)
+  const lista = $("estLista"); lista.innerHTML = "";
+  const items = Array.isArray(d.items) && d.items.length ? d.items : null;
+  if (items) for (const i of items) {
+    const fila = document.createElement("div"); fila.className = "est-item";
+    const izq = document.createElement("span"); const q = document.createElement("b"); q.textContent = i.cantidad + "x";
+    izq.append(q, " " + i.nombre);
+    const der = document.createElement("span"); der.textContent = i.subtotal ? pesos(i.subtotal) : "";
+    fila.append(izq, der); lista.append(fila);
+  } else { lista.style.whiteSpace = "pre-line"; lista.textContent = d.lista; }
+  if (d.notas) { const n = document.createElement("div"); n.className = "est-notas"; n.textContent = "📝 " + d.notas; lista.append(n); }
   $("estTotal").textContent = pesos(d.total);
   $("estDireccion").textContent = d.direccionLocal ? "📍 " + d.direccionLocal : "";
   const nivel = { nuevo: 1, preparando: 2, listo: 3, entregado: 3, cancelado: 0 }[d.estado] || 1;
-  ["p1", "p2", "p3"].forEach((id, i) => $(id).classList.toggle("hecho", i < nivel));
+  ["p1", "p2", "p3"].forEach((id, i) => { $(id).classList.toggle("hecho", i < nivel - 1 || nivel === 3 && d.estado === "entregado"); $(id).classList.toggle("activo", i === nivel - 1 && d.estado !== "entregado"); });
+  $("estBarra").style.width = ["0%", "0%", "50%", "100%"][nivel];
+  // Mapa y botones: cómo llegar y WhatsApp del local (lo contesta una persona)
+  const dest = d.gps ? `${d.gps.lat},${d.gps.lng}` : d.direccionLocal;
+  if (dest && $("estMapa").hidden) { $("estMapa").src = `https://maps.google.com/maps?q=${encodeURIComponent(dest)}&z=17&output=embed`; $("estMapa").hidden = false; }
+  $("estComoLlegar").href = d.enlaceMaps || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(dest || "Papayán Popayán")}`;
+  const tel = String(d.telefonoLocal || "").replace(/\D/g, "");
+  $("estWhatsapp").hidden = !tel;
+  if (tel) $("estWhatsapp").href = `https://wa.me/${tel.length === 10 ? "57" + tel : tel}?text=${encodeURIComponent(`Hola Papayán, tengo una pregunta sobre mi pedido #${d.codigo}`)}`;
+  $("estUbicacion").classList.toggle("oculto", ["entregado", "cancelado"].includes(d.estado));
   if (ultimoEstado && ultimoEstado !== "listo" && d.estado === "listo") {
     if (navigator.vibrate) navigator.vibrate([300, 150, 300]);
     try { const a = new AudioContext(), o = a.createOscillator(); o.connect(a.destination); o.frequency.value = 880; o.start(); o.stop(a.currentTime + 0.4); } catch (_) {}
@@ -571,7 +637,7 @@ function pintarPago(d) {
   const caja = $("pago");
   const activo = d.enlacePago && !["entregado", "cancelado"].includes(d.estado);
   caja.classList.toggle("oculto", !activo);
-  $("estPagoTxt").textContent = d.pago === "ok" ? "✅ pagado" : d.pago === "por_revisar" ? "pago en revisión" : "pagas al recoger";
+  $("estPagoTxt").textContent = d.pago === "ok" ? "✅ Total pagado" : d.pago === "por_revisar" ? "Total · pago en revisión" : "Total a pagar al recoger";
   if (!activo) return;
   const nombre = d.nombrePago || "Bre-B";
   caja.classList.toggle("ok", d.pago === "ok");
