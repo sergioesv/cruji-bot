@@ -3937,6 +3937,7 @@ function apagarLuz() {
     if (s.estado === "nuevo" && horaDeCocinar(s) <= t && !s.vistoLuz) {
       s.vistoLuz = true;
       s.estado = "preparando";
+      avisarSeparado(s, "en_cocina", `👩‍🍳 Ya estamos preparando tu pedido #${s.codigo}. Te aviso por aquí cuando esté listo.`);
       n++;
     }
   }
