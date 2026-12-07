@@ -102,6 +102,12 @@
   .pagos-caja { display:flex; gap:6px; margin-bottom:10px; }
   .pagos-caja button { flex:1; padding:10px 4px; border-radius:10px; border:1px solid #444; background:#1a1a1a; color:#ddd; font-weight:700; font-size:.85rem; cursor:pointer; }
   .pagos-caja button.sel { background:#1f3d26; border-color:#51cf66; color:#bff5c9; }
+  .pagos-caja button.gratis { flex:.8; }
+  .pagos-caja button.gratis.sel { background:#3d1f3a; border-color:#e599f7; color:#f3d9fa; }
+  .caja-gratis { background:#2a1a2a; border:1px solid #6b3a6b; border-radius:12px; padding:8px 10px 10px; margin:-2px 0 10px; }
+  .caja-gratis .chips { margin-top:0; }
+  .caja-gratis input { margin-top:8px; }
+  .pago.gratis { background:#3d1f3a; color:#f3d9fa; }
   .enviar { width:100%; padding:16px; border:none; border-radius:12px; background:#ff6a00; color:#fff; font-size:1.1rem; font-weight:900; cursor:pointer; }
   .enviar:disabled { background:#3a3a3a; color:#888; }
   #toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#51cf66; color:#000; padding:12px 18px; border-radius:12px; font-weight:800; display:none; z-index:9; max-width:90%; }
@@ -171,6 +177,11 @@
       <button type="button" data-p="" class="sel">⏳ Paga después</button>
       <button type="button" data-p="efectivo">💵 Pagó efectivo</button>
       <button type="button" data-p="transferencia">📲 Pagó transf.</button>
+      <button type="button" data-p="gratis" class="gratis">🎁 Gratis</button>
+    </div>
+    <div class="caja-gratis oculto" id="cGratis">
+      <div class="chips" id="motivosGratis"></div>
+      <input id="cMotivo" placeholder="¿Por qué es gratis? Ej: comida del equipo" maxlength="80" autocomplete="off">
     </div>
     <button class="enviar" id="cEnviar" disabled>Enviar a cocina</button>
   </div>
@@ -336,6 +347,7 @@ function pintarModoCaja() {
   if (on) $("agregandoTxt").textContent = `✏️ Pedido #${agregarA.codigo} ${agregarA.nombre}`;
   pintarYaTiene();
   for (const id of ["cNombre", "cNotas", "cPago"]) $(id).classList.toggle("oculto", on);
+  $("cGratis").classList.toggle("oculto", on || metodoCaja !== "gratis");
   pintarUnidades();
 }
 // Lo que el pedido ya tiene: − / + para quitar lo que se ingresó mal
@@ -364,7 +376,17 @@ $("agregandoNo").onclick = () => { agregarA = null; unidades = []; pintarModoCaj
 
 // Cómo pagó en caja (para el cuadre)
 let metodoCaja = "";
-function elegirPagoCaja(m) { metodoCaja = m; for (const b of $("cPago").children) b.classList.toggle("sel", b.dataset.p === m); }
+function elegirPagoCaja(m) {
+  metodoCaja = m; for (const b of $("cPago").children) b.classList.toggle("sel", b.dataset.p === m);
+  $("cGratis").classList.toggle("oculto", m !== "gratis");
+  if (m === "gratis") $("cMotivo").focus(); else $("cMotivo").value = "";
+  pintarUnidades();
+}
+// 🎁 Gratis: comida del equipo, cortesía, se quemó… Se cocina y descuenta inventario, pero no cuenta como venta
+const MOTIVOS_GRATIS = ["Comida del equipo", "Cortesía a un cliente", "Se quemó o se dañó", "Reposición (salió mal)", "Prueba"];
+$("motivosGratis").innerHTML = MOTIVOS_GRATIS.map((m) => '<button type="button">' + m + "</button>").join("");
+for (const b of $("motivosGratis").children) b.onclick = () => { $("cMotivo").value = b.textContent; for (const x of $("motivosGratis").children) x.classList.toggle("sel", x === b); };
+$("cMotivo").oninput = () => { for (const x of $("motivosGratis").children) x.classList.toggle("sel", x.textContent === $("cMotivo").value); };
 for (const b of $("cPago").children) b.onclick = () => elegirPagoCaja(b.dataset.p);
 
 // ---------- Cola ----------
@@ -390,7 +412,7 @@ function tarjeta(s, turno) {
   const cab = el("div", "cab");
   const nom = el("span", null, `#${s.codigo} ${s.nombre}`);
   nom.appendChild(el("span", "origen " + s.origen, { web: "🌐 Página", caja: "🧾 Caja", whatsapp: s.entrega === "domicilio" ? "🛵 Domicilio" : "💬 WhatsApp" }[s.origen] || s.origen));
-  cab.append(nom, el("span", null, pesos(s.total)));
+  cab.append(nom, el("span", null, s.gratis ? "🎁 Gratis" : pesos(s.total)));
   der.append(cab, el("div", "lista", s.lista + (s.notas ? `\n📝 ${s.notas}` : "")));
   // La caja no lleva línea de hora: el cliente está ahí y el equipo ya lo sabe
   const meta = s.origen === "whatsapp" ? `🕒 Pedido a las ${s.cocinarA}${s.direccion ? " · 📍 " + s.direccion : ""}`
@@ -399,8 +421,9 @@ function tarjeta(s, turno) {
     : s.tocaCocinar ? `🔥 ¡Cocinar ya! · llega ${s.horaLlegada}` : `⏳ Cocinar a las ${s.cocinarA} · llega ${s.horaLlegada}`;
   if (meta) der.appendChild(el("div", "meta", meta));
   const textoPago = { al_recoger: "💵 Paga al recoger", por_revisar: "💳 Pago por revisar", ok: "✅ Pagado", rechazado: "❌ Pago no llegó · cobra al recoger", pendiente: "💜 Nequi sin pantallazo" }[s.pago] || "";
-  if (s.devolver) der.appendChild(el("span", "pago devolver", `↩️ Devolverle ${pesos(s.devolver)}`));
-  if (s.debe) der.appendChild(el("span", "pago debe", `💵 Falta cobrar ${pesos(s.debe)}`));
+  if (s.gratis) der.appendChild(el("span", "pago gratis", `🎁 Gratis · ${s.gratis} (valía ${pesos(s.valorRegalado)})`));
+  else if (s.devolver) der.appendChild(el("span", "pago devolver", `↩️ Devolverle ${pesos(s.devolver)}`));
+  if (s.gratis) {} else if (s.debe) der.appendChild(el("span", "pago debe", `💵 Falta cobrar ${pesos(s.debe)}`));
   else if (textoPago) der.appendChild(el("span", "pago " + s.pago, textoPago));
   if (s.comprobante && fotosAbiertas.has(s.codigo)) {
     const f = el("div", "foto"); const img = new Image(); img.src = `/api/cocina/comprobante/${s.codigo}${q}&v=${Date.now() >> 14}`; img.alt = "Pantallazo del pago"; f.appendChild(img); der.appendChild(f);
@@ -615,21 +638,22 @@ function pintarUnidades() {
   if (agregarA) $("cEnviar").disabled = !n && !cambioYaTiene();
   $("cEnviar").textContent = agregarA
     ? (n || cambioYaTiene() ? `💾 Guardar #${agregarA.codigo} · total ${pesos(totalYaTiene() + totalCaja())}` : `Quita o agrega algo al #${agregarA.codigo}`)
-    : n ? `Enviar a cocina · ${n} und · ${pesos(totalCaja())}` : "Enviar a cocina";
+    : n ? (metodoCaja === "gratis" ? `🎁 Enviar gratis · ${n} und · valía ${pesos(totalCaja())}` : `Enviar a cocina · ${n} und · ${pesos(totalCaja())}`) : "Enviar a cocina";
 }
 
 $("cEnviar").onclick = async () => {
+  if (!agregarA && metodoCaja === "gratis" && $("cMotivo").value.trim().length < 3) { toast("Escribe o toca por qué es gratis", "#ff6b6b"); $("cMotivo").focus(); return; }
   $("cEnviar").disabled = true;
   const items = unidades.map((u) => ({ id: u.id, cantidad: 1, opcion: u.opcion, adiciones: [...u.adiciones].map((id) => ({ id, cantidad: 1 })), salsas: u.salsas ? [...u.salsas] : undefined, nota: u.nota.trim() }));
   const r = agregarA
     ? await fetch(`/api/cocina/${agregarA.codigo}/corregir${q}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items, conservar: agregarA.conservar }) })
     : await fetch("/api/cocina/caja" + q, {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ items, nombre: $("cNombre").value.trim(), notas: $("cNotas").value.trim(), pago: metodoCaja ? "ok" : "al_recoger", metodo: metodoCaja }),
+      body: JSON.stringify({ items, nombre: $("cNombre").value.trim(), notas: $("cNotas").value.trim(), pago: metodoCaja === "gratis" ? "gratis" : metodoCaja ? "ok" : "al_recoger", metodo: metodoCaja === "gratis" ? "" : metodoCaja, motivoGratis: $("cMotivo").value.trim() }),
     });
   const d = await r.json().catch(() => ({}));
   if (!r.ok) { toast(d.error || "No se pudo enviar", "#ff6b6b"); $("cEnviar").disabled = false; return; }
-  toast(agregarA ? d.mensaje : `🧾 Pedido #${d.codigo} enviado a cocina`);
+  toast(agregarA ? d.mensaje : metodoCaja === "gratis" ? `🎁 #${d.codigo} gratis enviado a cocina` : `🧾 Pedido #${d.codigo} enviado a cocina`);
   agregarA = null; pintarModoCaja();
   unidades = []; $("cNombre").value = ""; $("cNotas").value = ""; elegirPagoCaja("");
   pintarUnidades();
