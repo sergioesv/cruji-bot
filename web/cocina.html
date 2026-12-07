@@ -20,6 +20,13 @@
   nav { display:flex; background:#0b0b0b; position:sticky; top:59px; z-index:4; }
   nav button { flex:1; padding:10px 2px; background:none; border:none; border-bottom:3px solid transparent; color:#aaa; font-size:.88rem; font-weight:700; cursor:pointer; min-width:0; }
   nav button.sel { color:#fff; border-bottom-color:#ff6a00; }
+  nav .mas-nav { flex:0 0 auto; min-width:56px; font-size:1.4rem; line-height:1; padding:6px 14px; }
+  nav .mas-nav.sel { font-size:.88rem; flex:1; }
+  .menu-mas { position:fixed; right:8px; top:104px; z-index:8; background:#1e1e1e; border:1px solid #3a3a3a; border-radius:14px; box-shadow:0 10px 30px #000c; min-width:250px; overflow:hidden; }
+  .menu-mas button, .menu-mas a { display:block; width:100%; text-align:left; background:none; border:none; border-top:1px solid #2c2c2c; color:#fff; padding:13px 16px; font-size:1rem; font-weight:700; cursor:pointer; text-decoration:none; box-sizing:border-box; }
+  .menu-mas > :first-child { border-top:none; }
+  .menu-mas small { display:block; color:#999; font-weight:500; font-size:.8rem; margin-top:2px; }
+  .menu-mas .sel { background:#2a1a0e; }
   main { padding:12px; max-width:760px; margin:0 auto; }
   .aviso-pagos { background:#14264d; border:1px solid #4d8dff; color:#cfe0ff; border-radius:12px; padding:10px 14px; margin-bottom:12px; font-weight:700; }
   .titulo-seccion { color:#888; font-size:.85rem; text-transform:uppercase; letter-spacing:.06em; margin:16px 4px 8px; }
@@ -142,9 +149,13 @@
   </div>
   <h1>Cocina</h1>
   <button id="visto">💡 Ya lo vi</button>
-  <a href="/admin" title="Ajustes (clave de administrador)" style="text-decoration:none;font-size:1.4rem">⚙️</a>
 </header>
-<nav><button id="tCola" class="sel">🍳 Cola</button><button id="tCaja">➕ Caja</button><button id="tInv">📦 Inventario</button><button id="tGas">💸 Gastos</button></nav>
+<nav><button id="tCola" class="sel">🍳 Cola</button><button id="tCaja">➕ Caja</button><button id="tMas" class="mas-nav" aria-haspopup="true" title="Más">⋮</button></nav>
+<div class="menu-mas oculto" id="menuMas" role="menu">
+  <button id="tInv" role="menuitem">📦 Inventario<small>sabores y cantidades</small></button>
+  <button id="tGas" role="menuitem">💸 Gastos y entradas<small>compras, aporte de socio, base</small></button>
+  <a href="/admin" role="menuitem">⚙️ Administración<small>productos, ventas y balance, horario, claves</small></a>
+</div>
 
 <main id="vCola"><div class="vacio">Cargando…</div></main>
 
@@ -211,11 +222,15 @@ function pitar(veces = 2, frec = 880) {
 }
 
 // ---------- Pestañas ----------
+// Cola y Caja siempre a la vista; Inventario y Gastos van en el menú ⋮ (la cocina se enfoca en vender)
+const EN_MENU = { inv: "📦 Inventario", gas: "💸 Gastos" };
 function pestana(cual) {
-  for (const [t, v, n] of [["tCola", "vCola", "cola"], ["tCaja", "vCaja", "caja"], ["tInv", "vInv", "inv"]]) {
+  for (const [t, v, n] of [["tCola", "vCola", "cola"], ["tCaja", "vCaja", "caja"], ["tInv", "vInv", "inv"], ["tGas", "vGas", "gas"]]) {
     $(t).classList.toggle("sel", cual === n); $(v).classList.toggle("oculto", cual !== n);
   }
-  $("tGas").classList.toggle("sel", cual === "gas"); $("vGas").classList.toggle("oculto", cual !== "gas");
+  $("tMas").classList.toggle("sel", cual in EN_MENU);
+  $("tMas").textContent = EN_MENU[cual] ? EN_MENU[cual] + " ⋮" : "⋮";
+  $("menuMas").classList.add("oculto");
   if (cual === "caja") cargarMenu(); // se recarga: pudo cambiar lo que hay
   if (cual === "inv") cargarInventario();
   if (cual === "gas") cargarGastos();
@@ -224,6 +239,8 @@ $("tCola").onclick = () => pestana("cola");
 $("tCaja").onclick = () => { agregarA = null; pestana("caja"); pintarModoCaja(); };
 $("tInv").onclick = () => pestana("inv");
 $("tGas").onclick = () => pestana("gas");
+$("tMas").onclick = (e) => { e.stopPropagation(); $("menuMas").classList.toggle("oculto"); };
+document.addEventListener("click", (e) => { if (!$("menuMas").contains(e.target)) $("menuMas").classList.add("oculto"); });
 
 // ---------- 💸 Gastos y compras ----------
 let gCat = "", gPago = "caja", gTipo = "gasto", gCategorias = {}, gCatGasto = {}, gCatIngreso = {};

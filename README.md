@@ -104,3 +104,8 @@ En **/admin → 🍟 Productos y precios** (admin y dueño):
 - **¿Dónde se vende?** *Página, WhatsApp y caja* o **Solo en caja** (ej. el café de la mañana: se cobra en el mostrador y no sale en la página ni en el bot).
 - Tocar un producto para cambiar nombre, precio o descripción, o **🙈 Ya no se vende** (se oculta en todas partes; se puede volver a poner).
 - Se guarda en `estado.json` y manda sobre `menu.js`. Los sabores y cantidades se manejan en Cocina → 📦 Inventario.
+
+## Cómo está organizado
+
+- **🍳 /cocina:** solo **Cola** y **Caja** a la vista (para vender rápido). En **⋮**: 📦 Inventario, 💸 Gastos y entradas, ⚙️ Administración.
+- **⚙️ /admin**, en pestañas: **🏪 Local** (abrir/cerrar, horario, separar), **🍟 Productos** (productos, precios, aviso de inventario), **📊 Ventas** (ventas, gastos, entradas y ganancia; es /ventas por dentro) y **⚙️ Ajustes** (pagos, WhatsApp, Google, claves, empezar de cero).

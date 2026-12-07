@@ -58,14 +58,26 @@
   .opciones2 { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:6px; }
   .opciones2 button { padding:11px 6px; border-radius:10px; border:1px solid #444; background:#111; color:#ddd; font-weight:700; cursor:pointer; font-size:.9rem; }
   .opciones2 button.sel { background:#3a2412; border-color:#ff8a3d; color:#ffd0ad; }
+  .tabs { display:flex; background:#0b0b0b; position:sticky; z-index:4; overflow-x:auto; border-bottom:1px solid #2a2a2a; }
+  .tabs button { flex:1; padding:11px 4px; background:none; border:none; border-bottom:3px solid transparent; color:#aaa; font-size:.88rem; font-weight:700; cursor:pointer; white-space:nowrap; }
+  .tabs button.sel { color:#fff; border-bottom-color:#ff6a00; }
+  section.marco { background:none; padding:0; margin:0 -12px; }
+  #marcoVentas { display:block; width:100%; border:0; min-height:600px; }
+  .fuera-tab { display:none !important; }
   .oculto { display:none !important; }
 </style>
 </head>
 <body>
-<header><h1 id="titulo">⚙️ Ajustes</h1><a href="/ventas" id="irVentas">📊 Ventas</a><a href="/cocina">🍳 Cocina</a><button id="salir" class="b b-gris oculto">🔒 Salir</button></header>
+<header id="cabecera"><h1 id="titulo">⚙️ Ajustes</h1><a href="/cocina">🍳 Cocina</a><button id="salir" class="b b-gris oculto">🔒 Salir</button></header>
+<nav class="tabs oculto" id="tabs">
+  <button data-tab="local">🏪 Local</button>
+  <button data-tab="productos">🍟 Productos</button>
+  <button data-tab="ventas">📊 Ventas</button>
+  <button data-tab="ajustes">⚙️ Ajustes</button>
+</nav>
 <main id="app"><div class="vacio">Cargando…</div></main>
 <main id="form" class="oculto">
-  <section>
+  <section data-tab="local">
     <div class="estado"><span class="punto" id="puntoEstado"></span><b id="textoEstado"></b><button class="b" id="bCerrar"></button></div>
     <p class="ayuda" id="ayudaEstado" style="margin-top:8px"></p>
     <div id="cajaExtra" class="oculto" style="margin-top:10px">
@@ -84,7 +96,7 @@
     </div>
   </section>
 
-  <section id="secProductos">
+  <section id="secProductos" data-tab="productos">
     <h2>🍟 Productos y precios</h2>
     <p class="ayuda">Agrega productos nuevos, cambia precios o quita lo que ya no venden. Se guarda al instante y sale en la caja, la página y el bot. <b>Solo caja</b> = se vende en el mostrador pero no sale en la página ni en el WhatsApp (ej. el café de la mañana).</p>
     <button class="b b-verde" id="pNuevo">＋ Agregar producto</button>
@@ -92,7 +104,7 @@
     <div id="pLista" style="margin-top:10px"><div class="vacio">Cargando…</div></div>
   </section>
 
-  <section>
+  <section data-tab="local">
     <h2>🕒 Horario</h2>
     <p class="ayuda">Igual que en Google Maps. Si cierra después de medianoche, pon la hora de cierre normal (ej. 2:00 a. m.).</p>
     <div id="dias"></div>
@@ -100,32 +112,32 @@
     <div class="vista" id="vistaHorario"></div>
   </section>
 
-  <section>
+  <section data-tab="local">
     <h2>🏃 Separar desde la página</h2>
     <label class="interruptor"><input type="checkbox" id="separarActivo"> La página deja separar pedidos</label>
     <label class="campo">Minutos de preparación<small>Cuánto se demora en salir un pedido. La luz avisa este tiempo antes de que llegue el cliente.</small><input type="number" id="minutosPreparacion" min="1" max="60"></label>
     <label class="campo">Cupos cada 10 minutos<small>Máximo de separados de la página por cada 10 min de cocina (0 = sin límite). Súbelo si te sobra tiempo; bájalo si te ahogas.</small><input type="number" id="cuposPorFranja" min="0" max="50"></label>
   </section>
 
-  <section>
+  <section data-tab="ajustes">
     <h2>💳 Pago anticipado</h2>
     <p class="ayuda solo-super-nota oculto">🔒 Solo el dueño (super admin) puede cambiar a dónde llegan los pagos.</p>
     <label class="campo">Enlace o llave Bre-B<small>Pega tu enlace de cobro (https://…) o tu llave Bre-B (ej. @papayan o el celular). Vacío = la página no ofrece pagar antes.</small><input type="text" id="enlacePago" placeholder="https://…  o  @tullave" autocapitalize="off" spellcheck="false"></label>
     <label class="campo">Nombre del botón<small>Sale como "Pagar con …"</small><input type="text" id="nombrePago" maxlength="20"></label>
   </section>
 
-  <section>
+  <section data-tab="ajustes">
     <h2>💬 WhatsApp y domicilios</h2>
     <label class="campo">Número de WhatsApp del bot<small>Para el botón "Pedir por WhatsApp" de la página. Vacío = no sale el botón.</small><input type="tel" id="whatsappBot" placeholder="300 000 0000"></label>
     <label class="campo">Tiempo de entrega de domicilios<small>Lo que el bot le promete al cliente.</small><input type="text" id="tiempoEntrega" maxlength="40"></label>
   </section>
 
-  <section>
+  <section data-tab="productos">
     <h2>📦 Inventario</h2>
     <label class="campo">Avisar cuando queden<small>El equipo recibe un WhatsApp cuando a un producto o sabor le quedan estas unidades (0 = no avisar).</small><input type="number" id="avisarCuandoQuedan" min="0" max="100"></label>
   </section>
 
-  <section>
+  <section data-tab="ajustes">
     <h2>🔑 Claves</h2>
     <p class="ayuda">Para entrar a <b>papayanpopayan.com/cocina</b> (cocina y caja) y a <b>papayanpopayan.com/admin</b> (esta página). Si alguien que se fue tenía la clave, cámbiala aquí. Mínimo 6 letras o números, sin espacios.</p>
     <label class="campo">Clave de cocina (actual)<input type="text" id="claveCocina" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
@@ -134,14 +146,18 @@
     <p class="ayuda solo-super-nota oculto">🔒 Solo el dueño (super admin) puede cambiar la clave del administrador.</p>
   </section>
 
-  <section>
+  <section data-tab="ajustes">
     <h2>⭐ Google</h2>
     <p class="ayuda">Lo que sale en la tarjeta de reseñas de la página. Cópialo de tu perfil de Google cuando cambie.</p>
     <label class="campo">Estrellas<input type="number" id="googleEstrellas" min="0" max="5" step="0.1"></label>
     <label class="campo">Número de reseñas<input type="number" id="googleResenas" min="0"></label>
   </section>
 
-  <section id="secCero" class="oculto">
+  <section data-tab="ventas" class="marco">
+    <iframe id="marcoVentas" title="Ventas y balance" scrolling="no"></iframe>
+  </section>
+
+  <section id="secCero" class="oculto" data-tab="ajustes">
     <h2>🧹 Empezar de cero</h2>
     <p class="ayuda">Borra los pedidos de la cola (página, caja y WhatsApp) y las conversaciones del bot, y la numeración vuelve a empezar en <b>#1</b>. Lo que estaba en cola vuelve al inventario. El horario, las claves, los sabores y el inventario no se tocan.</p>
     <label class="interruptor"><input type="checkbox" id="ceroVentas" checked> También poner las ventas en $0 (por ejemplo, para borrar pruebas)</label>
@@ -372,6 +388,7 @@ function pintar() {
   if (!prods.length) cargarProductos();
   cambios = false; $("guardar").disabled = true;
   $("app").classList.add("oculto"); $("form").classList.remove("oculto"); $("barra").classList.remove("oculto");
+  $("tabs").classList.remove("oculto"); ajustarTabs(); irTab(tab);
 }
 
 async function enviar(cuerpo) {
@@ -423,7 +440,26 @@ $("bCero").onclick = async () => {
   const d = await r.json().catch(() => ({}));
   toast(r.ok ? d.mensaje : d.error || "No se pudo", r.ok ? undefined : "#ff6b6b");
 };
-$("irVentas").onclick = () => { if (clave) sessionStorage.setItem("pasoClave", clave); };
+// ---------- Pestañas del admin: cada cosa en su lugar ----------
+const TAB_GUARDA = { local: true, productos: true, ajustes: true }; // las que tienen campos de "Guardar cambios"
+let tab = sessionStorage.getItem("tabAdmin") || "local";
+function irTab(t) {
+  tab = t; sessionStorage.setItem("tabAdmin", t);
+  for (const b of $("tabs").children) b.classList.toggle("sel", b.dataset.tab === t);
+  for (const sec of document.querySelectorAll("#form section[data-tab]")) sec.classList.toggle("fuera-tab", sec.dataset.tab !== t);
+  $("barra").classList.toggle("fuera-tab", !TAB_GUARDA[t]);
+  if (t === "ventas" && !$("marcoVentas").src && clave) { sessionStorage.setItem("pasoClave", clave); $("marcoVentas").src = "/ventas?embed=1"; }
+  window.scrollTo(0, 0);
+}
+for (const b of $("tabs").children) b.onclick = () => irTab(b.dataset.tab);
+const ajustarTabs = () => ($("tabs").style.top = $("cabecera").offsetHeight + "px");
+addEventListener("resize", ajustarTabs);
+// La página de ventas va adentro: avisa su alto (para no tener dos barras de desplazamiento) y que la están usando
+addEventListener("message", (e) => {
+  if (e.origin !== location.origin) return;
+  if (e.data?.altoVentas) $("marcoVentas").style.height = e.data.altoVentas + "px";
+  if (e.data?.uso) ultimoUso = Date.now();
+});
 $("salir").onclick = () => { if (cambios && !confirm("Tienes cambios sin guardar. ¿Salir igual?")) return; cambios = false; pedirClave(""); };
 // Se cierra sola tras 10 minutos sin tocar nada (si no hay cambios sin guardar)
 let ultimoUso = Date.now();
@@ -436,6 +472,7 @@ window.addEventListener("beforeunload", (e) => { if (cambios) { e.preventDefault
 function pedirClave(error) {
   clave = "";
   $("form").classList.add("oculto"); $("barra").classList.add("oculto"); $("salir").classList.add("oculto");
+  $("tabs").classList.add("oculto"); $("marcoVentas").removeAttribute("src"); $("marcoVentas").style.height = "";
   const cont = $("app"); cont.classList.remove("oculto"); cont.innerHTML = "";
   const f = el("form", "login");
   f.append(el("div", "login-titulo", "⚙️ Administrador"), el("p", "ayuda", "Escribe tu clave de administrador o de dueño. Se pide cada vez que entras."));
