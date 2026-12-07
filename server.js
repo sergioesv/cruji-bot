@@ -4262,6 +4262,20 @@ app.use((req, _res, next) => {
 // Página para separar pedidos (carpeta web/)
 const CARPETA_WEB = path.join(path.dirname(fileURLToPath(import.meta.url)), "web");
 app.set("trust proxy", 1); // Railway (un proxy) pone la IP real del visitante en x-forwarded-for
+app.disable("x-powered-by");
+// Cabeceras de seguridad. SAMEORIGIN (no DENY) porque /admin muestra /ventas adentro.
+// La CSP no restringe scripts (las páginas los llevan adentro); solo impide incrustar el sitio en páginas ajenas, plugins y <base> raros.
+app.use((_req, res, next) => {
+  res.set({
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "SAMEORIGIN",
+    "Content-Security-Policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Strict-Transport-Security": "max-age=31536000",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+  });
+  next();
+});
 app.get("/salud", (_req, res) => res.send(`${MARCA}: bot activo`));
 // Página principal con los datos del negocio para Google (nombre, dirección, teléfono, menú) en JSON-LD
 const hhmm = (min) => `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
@@ -4323,10 +4337,21 @@ app.use(express.static(CARPETA_WEB, { maxAge: "5m" }));
 
 app.get("/api/menu", (_req, res) => res.json(datosMenuWeb()));
 app.get("/api/cupos", (_req, res) => res.json(estadoCupos()));
+// Pedidos de la página por IP (aparte del límite general): frena a quien manda pedidos falsos en serie.
+// Generoso porque en la universidad muchos salen por el mismo WiFi.
+const separadosPorIp = new Map();
+const MAX_SEPARADOS_IP = 6; // por cada 30 minutos
 app.post("/api/separar", (req, res) => {
   if (demasiadosIntentos(req.ip)) return res.status(429).json({ error: "Muchos intentos seguidos. Espera unos minutos 🙏" });
+  if (String(req.body?.sitioWeb || "").trim()) { console.log(`🤖 Pedido descartado (trampa de bots) desde ${req.ip}`); return res.status(400).json({ error: "No se pudo separar. Intenta otra vez." }); }
+  const t = ahora();
+  const recientes = (separadosPorIp.get(req.ip) || []).filter((x) => t - x < 30 * MIN);
+  if (recientes.length >= MAX_SEPARADOS_IP) { console.log(`🚫 Muchos pedidos desde ${req.ip}`); return res.status(429).json({ error: "Ya se separaron muchos pedidos desde esta conexión. Si necesitas más, escríbenos por WhatsApp 🙏" }); }
   const r = crearSeparado(req.body, req.ip);
   if (r.error) return res.status(400).json({ error: r.error });
+  recientes.push(t);
+  separadosPorIp.set(req.ip, recientes);
+  if (separadosPorIp.size > 5000) separadosPorIp.clear();
   res.json({ token: r.separado.token, ...estadoPublico(r.separado) });
 });
 app.get("/api/separado/:token", (req, res) => {
