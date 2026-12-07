@@ -3053,6 +3053,9 @@ async function recibir(m, nombrePerfil, contacto = null) {
     if (rid.startsWith("cmd:")) return encolar(`equipo:${num}`, () => comandoEquipo(num, comandoDeBoton(rid)));
   }
 
+  // "Mi código" desde la página: se le manda el código de verificación y no pasa al bot
+  if (!esEquipo && textoPlano && codigos.has(num) && (await pidioCodigo(num, textoPlano))) return marcarLeido(m.id);
+
   const c = obtenerCliente(num, nombrePerfil);
   c.ultimoMensajeProcesado = m.id;
   marcarLeido(m.id);
@@ -3324,7 +3327,7 @@ function armarItems(lista, { notaLibre = false } = {}) {
   return { items };
 }
 
-function crearSeparado(body, ip) {
+function crearSeparado(body, ip, { sinCodigo = false } = {}) {
   if (!SEPARAR_ACTIVO) return { error: "Por ahora no se puede separar desde la página." };
   if (!abierto()) return { error: mensajeCerrado() };
   const nombre = cortar(String(body?.nombre || "").replace(/\s+/g, " ").trim(), 40);
@@ -3359,6 +3362,12 @@ function crearSeparado(body, ip) {
   const activosMios = separados.filter((s) => separadoActivo(s) && s.telefono === tel);
   if (activosMios.length >= MAX_ACTIVOS_POR_PERSONA)
     return { error: "Ya tienes pedidos separados pendientes. Recógelos primero o escríbenos por WhatsApp." };
+  // Celular nuevo: primero se comprueba con un código por WhatsApp (así nadie separa con un número inventado)
+  if (necesitaCodigo(tel) && !sinCodigo) {
+    if (!body?.codigo) return { necesitaCodigo: true, tel };
+    const error = revisarCodigo(tel, body.codigo);
+    if (error) return { error, codigoMalo: true };
+  }
 
   const precioDe = (id) => Number(PRODUCTOS[id].precio) || 0;
   const subtotal = items.reduce((t, i) => t + (precioDe(i.id) + i.adiciones.reduce((u, a) => u + precioDe(a.id) * a.cantidad, 0)) * i.cantidad, 0);
@@ -3587,6 +3596,67 @@ function botonesSeparado(s) {
   if (s.estado === "nuevo" || s.estado === "preparando") return [[`cmd:listo:${s.codigo}`, "✅ Listo"], [`cmd:cancelar:${s.codigo}`, "❌ Cancelar"]];
   if (s.estado === "listo") return [[`cmd:entregado:${s.codigo}`, "🤝 Lo recogió"]];
   return [];
+}
+
+
+// ======================= 🔐 CÓDIGO POR WHATSAPP (celulares nuevos de la página) =======================
+// La primera vez que un celular separa por la página, le llega un código de 4 números por WhatsApp.
+// Con el código bien, el celular queda verificado y no se le vuelve a pedir.
+// Se manda con la plantilla de autenticación de Meta (WA_PLANTILLA_CODIGO); si no hay plantilla aprobada,
+// se intenta como mensaje normal (llega si el cliente le escribió al bot en las últimas 24 h) y, si tampoco,
+// el cliente lo pide escribiéndole "código" al bot (eso siempre funciona: él escribe primero).
+const VERIFICAR_CELULAR = env.VERIFICAR_CELULAR !== "no";
+const PLANTILLA_CODIGO = String(env.WA_PLANTILLA_CODIGO || "codigo_verificacion").trim();
+const IDIOMA_PLANTILLA = String(env.WA_PLANTILLA_IDIOMA || "es").trim();
+const codigos = new Map(); // tel → { codigo, expira, intentos, envios: [ts] }
+const MIN_CODIGO = 10; // minutos que dura un código
+const necesitaCodigo = (tel) => VERIFICAR_CELULAR && !celulares[tel]?.verificado && !(celulares[tel]?.recogidos > 0);
+function revisarCodigo(tel, dado) {
+  const c = codigos.get(tel);
+  if (!c || ahora() > c.expira) return "El código venció. Toca «Mandar otro código».";
+  if (c.intentos >= 5) return "Muchos intentos. Toca «Mandar otro código».";
+  if (String(dado).replace(/\D/g, "") !== c.codigo) { c.intentos++; return "Ese código no es. Revisa el WhatsApp e intenta otra vez."; }
+  codigos.delete(tel);
+  const cel = (celulares[tel] ||= { nombre: "", pedidos: 0, recogidos: 0, noVino: 0, cancelados: 0, ultimo: ahora(), bloqueado: false, porque: "" });
+  cel.verificado = true;
+  return "";
+}
+// Crea (o reusa si sigue vigente) y manda el código. Devuelve { ok, por: "plantilla" | "mensaje" } o { ok: false, espera }
+async function mandarCodigo(tel, { nuevo = false } = {}) {
+  const t = ahora();
+  let c = codigos.get(tel);
+  const envios = (c?.envios || []).filter((x) => t - x < 60 * MIN);
+  if (envios.length >= 4) return { ok: false, error: "Ya te mandamos varios códigos. Espera un rato o escríbenos por WhatsApp." };
+  if (envios.length && t - envios.at(-1) < 30 * 1000) return { ok: true, por: c.por, yaEnviado: true }; // no repetir en menos de 30 s
+  if (!c || nuevo || t > c.expira) c = { codigo: String(crypto.randomInt(0, 10000)).padStart(4, "0"), expira: t + MIN_CODIGO * MIN, intentos: 0 };
+  c.envios = [...envios, t];
+  codigos.set(tel, c);
+  if (codigos.size > 5000) codigos.delete(codigos.keys().next().value);
+  if (!WHATSAPP_TOKEN || !PHONE_ID) { console.log(`🔐 (sin WhatsApp configurado) código para ${tel}: ${c.codigo}`); return { ok: env.CODIGO_EN_LOG === "si", por: "log" }; } // CODIGO_EN_LOG=si solo para pruebas locales
+  let r = await enviar(tel, {
+    type: "template",
+    template: {
+      name: PLANTILLA_CODIGO,
+      language: { code: IDIOMA_PLANTILLA },
+      components: [
+        { type: "body", parameters: [{ type: "text", text: c.codigo }] },
+        { type: "button", sub_type: "url", index: "0", parameters: [{ type: "text", text: c.codigo }] },
+      ],
+    },
+  });
+  if (r.ok) { c.por = "plantilla"; return { ok: true, por: "plantilla" }; }
+  r = await enviarTexto(tel, `🔐 Tu código para separar en ${MARCA} es: *${c.codigo}*\nEscríbelo en la página. Vence en ${MIN_CODIGO} minutos.`);
+  if (r.ok) { c.por = "mensaje"; return { ok: true, por: "mensaje" }; }
+  console.log(`🔐 No se pudo mandar el código a ${tel}: el cliente lo puede pedir escribiéndole al bot`);
+  return { ok: false, por: "" };
+}
+// El cliente le escribe "código" al bot: se lo manda (como él escribió primero, WhatsApp siempre lo deja pasar)
+async function pidioCodigo(num, texto) {
+  if (!/c[oó]dig/i.test(texto) || texto.length > 80) return false;
+  const c = codigos.get(num);
+  if (!c || ahora() > c.expira) return false;
+  await enviarTexto(num, `🔐 Tu código para separar en ${MARCA} es: *${c.codigo}*\nEscríbelo en la página. Vence en ${Math.max(1, Math.round((c.expira - ahora()) / MIN))} minutos.`);
+  return true;
 }
 
 // ======================= 📵 HISTORIAL POR CELULAR (pedidos de la página) =======================
@@ -4379,14 +4449,23 @@ app.get("/api/cupos", (_req, res) => res.json(estadoCupos()));
 // Generoso porque en la universidad muchos salen por el mismo WiFi.
 const separadosPorIp = new Map();
 const MAX_SEPARADOS_IP = 6; // por cada 30 minutos
-app.post("/api/separar", (req, res) => {
+app.post("/api/separar", async (req, res) => {
   if (demasiadosIntentos(req.ip)) return res.status(429).json({ error: "Muchos intentos seguidos. Espera unos minutos 🙏" });
   if (String(req.body?.sitioWeb || "").trim()) { console.log(`🤖 Pedido descartado (trampa de bots) desde ${req.ip}`); return res.status(400).json({ error: "No se pudo separar. Intenta otra vez." }); }
   const t = ahora();
   const recientes = (separadosPorIp.get(req.ip) || []).filter((x) => t - x < 30 * MIN);
   if (recientes.length >= MAX_SEPARADOS_IP) { console.log(`🚫 Muchos pedidos desde ${req.ip}`); return res.status(429).json({ error: "Ya se separaron muchos pedidos desde esta conexión. Si necesitas más, escríbenos por WhatsApp 🙏" }); }
-  const r = crearSeparado(req.body, req.ip);
-  if (r.error) return res.status(400).json({ error: r.error });
+  let r = crearSeparado(req.body, req.ip);
+  if (r.necesitaCodigo) {
+    const envio = await mandarCodigo(r.tel, { nuevo: req.body?.reenviar === true });
+    if (envio.error) return res.status(429).json({ error: envio.error });
+    // Si WhatsApp no deja mandarlo y no hay número del bot para pedirlo, no se pierde la venta: pasa sin código
+    if (!envio.ok) {
+      console.log(`🔐 Sin forma de mandar el código a ${r.tel}: el pedido pasa sin verificar`);
+      r = crearSeparado(req.body, req.ip, { sinCodigo: true });
+    } else return res.json({ necesitaCodigo: true, enviado: envio.ok, por: envio.por || "", whatsapp: WHATSAPP_BOT, minutos: MIN_CODIGO });
+  }
+  if (r.error) return res.status(400).json({ error: r.error, codigoMalo: r.codigoMalo || false });
   recientes.push(t);
   separadosPorIp.set(req.ip, recientes);
   anotarCelular(r.separado, "pedidos");

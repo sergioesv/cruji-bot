@@ -120,3 +120,11 @@ En la **Caja**, al enviar, tocar **🎁 Gratis** y el motivo (Comida del equipo,
 - Cada celular lleva: pidió, recogió, no vino, canceló.
 - **Bloqueo automático:** a las **2** veces que no viene (si no ha recogido más veces de las que falló) ya no puede separar por la página; el equipo recibe un aviso. Puede seguir pidiendo por WhatsApp o en el local.
 - **/admin → 🏪 Local → 📵:** lista de los que no vienen y bloqueados, bloquear un número a mano, desbloquear (le borra los "no vino") y ver todos.
+
+## 🔐 Verificación del celular (como en una pasarela de pago)
+
+- La **primera vez** que un número separa por la página, le llega a su WhatsApp un **código de 4 dígitos** (plantilla de Meta). Lo escribe en la página y queda separado. Después ese número ya no lo vuelve a pedir.
+- Los números que ya recogieron alguna vez no lo piden.
+- El cliente **no tiene que escribirle a nadie**: el código llega solo, se puede reenviar a los 30 s, vence en 10 min, máximo 5 intentos y 4 envíos por hora.
+- Si el código no se puede mandar (plantilla sin aprobar, WhatsApp caído), el pedido **pasa sin verificar** para no perder la venta.
+- **Plantilla en Meta (WhatsApp Manager → Plantillas):** categoría *Autenticación*, nombre `codigo_verificacion`, idioma *Español (es)*, botón *Copiar código*. Para usar otro nombre o idioma: variables `WA_PLANTILLA_CODIGO` y `WA_PLANTILLA_IDIOMA` en Railway. Para apagar la verificación: `VERIFICAR_CELULAR=no`.
