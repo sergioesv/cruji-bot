@@ -112,6 +112,8 @@
   <h2>3. Tus datos</h2>
   <label for="nombre">Nombre</label>
   <input id="nombre" autocomplete="given-name" maxlength="40" placeholder="Ej: Laura">
+  <!-- Trampa para bots: las personas no la ven ni la llenan -->
+  <input id="sitioWeb" name="sitio_web" type="text" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">
   <label for="telefono">Celular</label>
   <input id="telefono" inputmode="numeric" autocomplete="tel" maxlength="13" placeholder="300 123 4567">
   <p><small style="color:var(--suave)">Pagas al recoger<span id="pagoNequi"></span>.</small></p>
@@ -425,7 +427,7 @@ $("separar").onclick = async () => {
   $("separar").disabled = true;
   $("separar").textContent = "Separando…";
   try {
-    const r = await fetch("/api/separar", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ nombre, telefono, llegaEn, items, notas }) });
+    const r = await fetch("/api/separar", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ nombre, telefono, llegaEn, items, notas, sitioWeb: $("sitioWeb").value }) });
     const d = await r.json();
     if (!r.ok) {
       if (d.cupos) { menu.cupos = d.cupos; pintarLlegada(); }
