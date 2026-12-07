@@ -73,6 +73,9 @@
   .gform .dos { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
   tr.entrada td.num { color:#8be39d; }
   .borrar { background:none; border:none; color:#888; cursor:pointer; font-size:1rem; padding:0 4px; }
+  .embebida header { display:none; }
+  .embebida body { background:transparent; }
+  .embebida main { padding-top:0; }
   .oculto { display:none !important; }
 </style>
 </head>
@@ -426,9 +429,18 @@ let ultimoUso = Date.now();
 for (const ev of ["click", "keydown", "touchstart", "scroll"]) document.addEventListener(ev, () => (ultimoUso = Date.now()), true);
 setInterval(() => {
   if (!clave) return;
-  if (Date.now() - ultimoUso > 10 * 60 * 1000) return pedirClave("Se cerró por seguridad (10 minutos sin uso).");
+  if (Date.now() - ultimoUso > 10 * 60 * 1000 && !EMBEBIDA) return pedirClave("Se cerró por seguridad (10 minutos sin uso)."); // adentro de /admin, el admin es el que se cierra
   if (datos && datos.hasta >= datos.hoy && !document.hidden) cargar();
 }, 60000);
+// Dentro de /admin (pestaña 📊 Ventas y balance): sin cabecera propia, avisa su alto y que la están usando
+const EMBEBIDA = new URLSearchParams(location.search).get("embed") === "1" && window.parent !== window;
+if (EMBEBIDA) {
+  document.documentElement.classList.add("embebida");
+  const avisarAlto = () => parent.postMessage({ altoVentas: document.documentElement.scrollHeight }, location.origin);
+  new ResizeObserver(avisarAlto).observe(document.body);
+  let ultimoAviso = 0;
+  for (const ev of ["click", "keydown", "touchstart"]) document.addEventListener(ev, () => { if (Date.now() - ultimoAviso > 20000) { ultimoAviso = Date.now(); parent.postMessage({ uso: 1 }, location.origin); } }, true);
+}
 cargar();
 </script>
 </body>
