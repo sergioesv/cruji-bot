@@ -3773,7 +3773,14 @@ async function confirmarYSeparar(tel, x, aQuien) {
       if (tokenPorRef.size > 5000) tokenPorRef.delete(tokenPorRef.keys().next().value);
     } else console.log(`🔐 ${tel} confirmó pero no se pudo separar: ${r.error}`);
   }
+  // El cliente nos escribió: WhatsApp deja contestarle 24 h gratis. Se guarda para avisarle (con memes) cómo va su pedido.
+  if (celulares[tel]) celulares[tel].wa = { a: aQuien, desde: ahora() };
   const link = urlPublica ? `${urlPublica}/${token ? `?pedido=${token}` : ""}` : "";
+  if (token) {
+    const cm = obtenerCliente(aQuien, espera?.body?.nombre || "");
+    cm.memesPedido = 0; // pedido nuevo de la página: sus memes cuentan desde cero
+    await memeAntes(cm, "confirmado");
+  }
   await enviarTexto(aQuien, token
     ? `✅ ¡Listo! Tu pedido quedó separado 🍟\n\nMíralo aquí 👇\n${link}`
     : `✅ ¡Listo! Número confirmado.${link ? `\n\nToca aquí para terminar tu pedido 👇\n${link}` : ""}`);
@@ -3841,6 +3848,18 @@ function verCelulares() {
 }
 
 // Comandos de cocina (/listo, /salio, /entregado, /cancelar, /visto) cuando el número es de un separado web
+// Avisos por WhatsApp a quien separó en la página y confirmó su número (dentro de las 24 h que WhatsApp permite)
+async function avisarSeparado(s, momento, texto) {
+  if (s.origen === "caja") return;
+  const w = celulares[s.telefono]?.wa;
+  if (!w?.a || ahora() - w.desde > 23 * 60 * MIN) return;
+  try {
+    const c = obtenerCliente(w.a, s.nombre);
+    // Cada momento del pedido de la página (confirmado, entregado, cancelado) pasa con minutos de diferencia: su meme no compite con el anterior
+    if (momento) { c.memesPedido = 0; await memeAntes(c, momento); }
+    await enviarTexto(w.a, texto);
+  } catch (e) { console.error("Aviso de separado:", e.message); }
+}
 async function comandoSeparado(cmd, arg, responderA) {
   if (cmd === "visto" || cmd === "luz") {
     const n = apagarLuz();
@@ -3852,12 +3871,18 @@ async function comandoSeparado(cmd, arg, responderA) {
   s.actualizado = ahora();
   s.vistoLuz = true;
   if (cmd === "listo" || cmd === "salio") {
+    const antes = s.estado;
     s.estado = "listo";
     s.listoEn = ahora();
+    if (antes !== "listo") avisarSeparado(s, null, `🍟 ¡Tu pedido #${s.codigo} está listo! Pasa a recogerlo calientico 😋\nDices tu nombre o el número #${s.codigo}.`);
     return responderA(s.origen === "caja" ? `✅ #${s.codigo} ${s.nombre} listo.` : `✅ Separado #${s.codigo} listo. ${s.nombre} lo ve en la página.`, botonesSeparado(s));
   }
   if (cmd === "entregado") {
-    if (s.estado !== "entregado") anotarCelular(s, "recogidos");
+    if (s.estado !== "entregado") {
+      anotarCelular(s, "recogidos");
+      const resena = String(NEGOCIO.enlaceResena || NEGOCIO.enlaceGoogleMaps || "").trim();
+      avisarSeparado(s, esDeNoche() ? "entregado_noche" : "entregado", `¡Gracias por venir! Que lo disfrutes 💛${resena ? `\n\n⭐ Si te gustó, nos ayudas mucho con una reseña:\n${resena}` : ""}`);
+    }
     s.estado = "entregado";
     return responderA(`🤝 Separado #${s.codigo} entregado.`);
   }
@@ -3867,6 +3892,7 @@ async function comandoSeparado(cmd, arg, responderA) {
     devolverInventario(s);
     s.motivo = resto.join(" ").trim();
     if (!yaCerrado) anotarCelular(s, s.motivo === "novino" ? "noVino" : "cancelados");
+    if (!yaCerrado && s.motivo !== "novino") avisarSeparado(s, "cancelado", `Tu pedido #${s.codigo} fue cancelado 😔\n¿Alguna duda? ${conHumano()}`);
     if (s.motivo === "novino") return responderA(`🚫 #${s.codigo} ${s.nombre}: no vino. Queda anotado en su celular.`);
     return responderA(s.origen === "caja" ? `❌ #${s.codigo} ${s.nombre} cancelado.` : `❌ Separado #${s.codigo} cancelado. ${s.nombre} lo ve en la página (wa.me/${s.telefono} si quieres avisarle).`);
   }

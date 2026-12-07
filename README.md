@@ -142,3 +142,13 @@ Con `botTomaPedidos: false` en `menu.js` (así está ahora):
 En la página, el botón **💬 Escríbenos** lleva al WhatsApp de Andrés, no al bot.
 
 **Desde un computador**, la confirmación muestra un **código QR**. Se escanea con el celular, se abre WhatsApp con el mensaje listo y solo hay que enviarlo.
+
+### 😂 Memes en los pedidos de la página
+
+Quien confirma su número por WhatsApp abre la ventana de 24 h, así que el bot le puede escribir gratis:
+- **Al confirmar:** meme de *confirmado* + "Tu pedido quedó separado" con el link.
+- **Listo** (en /cocina): "¡Tu pedido #X está listo! Pasa a recogerlo".
+- **Entregado:** meme de *entregado* (o *entregado_noche* tarde) + gracias y link para la reseña de Google.
+- **Cancelado** (no "No vino"): meme de *cancelado* + el WhatsApp de Andrés.
+
+Los memes salen con la misma probabilidad de `menu.js` (MEMES). En el bot siguen saliendo al saludar, al dar gracias, con el local cerrado y con stickers.
