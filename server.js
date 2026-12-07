@@ -3645,9 +3645,10 @@ async function mandarCodigo(tel, { nuevo = false } = {}) {
     },
   });
   if (r.ok) { c.por = "plantilla"; return { ok: true, por: "plantilla" }; }
-  r = await enviarTexto(tel, `🔐 Tu código para separar en ${MARCA} es: *${c.codigo}*\nEscríbelo en la página. Vence en ${MIN_CODIGO} minutos.`);
-  if (r.ok) { c.por = "mensaje"; return { ok: true, por: "mensaje" }; }
-  console.log(`🔐 No se pudo mandar el código a ${tel}: el cliente lo puede pedir escribiéndole al bot`);
+  // Sin plantilla aprobada no se intenta texto libre: Meta lo "acepta" pero no lo entrega si el cliente no ha escrito en 24 h,
+  // y el cliente se quedaría esperando un código que nunca llega. Mejor dejar pasar el pedido.
+  codigos.delete(tel);
+  console.log(`🔐 No se pudo mandar el código a ${tel} (¿plantilla "${PLANTILLA_CODIGO}" aprobada?): el pedido pasa sin verificar`);
   return { ok: false, por: "" };
 }
 // El cliente le escribe "código" al bot: se lo manda (como él escribió primero, WhatsApp siempre lo deja pasar)
