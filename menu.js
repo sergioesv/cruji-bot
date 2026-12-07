@@ -258,6 +258,7 @@ export const NEGOCIO = {
   enlacePago: "", // ⚠️ PENDIENTE: pega aquí tu enlace de pago Bre-B
   nombrePago: "Bre-B", // cómo se llama el botón: "Pagar con Bre-B"
   telefono: "3108443874", // número del local para llamar si hay una urgencia (el bot lo da a clientes que esperan)
+  numerosPrueba: ["3105110497"], // celulares de prueba: SIEMPRE piden confirmar por WhatsApp (para probar el flujo completo)
 
   // ---------- PÁGINA WEB Y GOOGLE ----------
   // Deben ser IGUALES a los del Perfil de Negocio de Google (así Google conecta la página con el pin de Maps)
