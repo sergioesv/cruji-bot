@@ -3286,6 +3286,16 @@ function estadoPublico(s) {
     pago: s.pago || "al_recoger",
     enlacePago: ENLACE_PAGO,
     nombrePago: NOMBRE_PAGO,
+    // Para la pantalla de "pedido separado": productos con precio, mapa y WhatsApp del local (lo atiende una persona)
+    items: (s.items || []).map((i) => {
+      const p = PRODUCTOS[i.id];
+      const adic = (i.adiciones || []).map((a) => ` + ${a.cantidad > 1 ? a.cantidad + " " : ""}${etiquetaAdicion(a.id)}`).join("");
+      const unidad = (Number(p?.precio) || 0) + (i.adiciones || []).reduce((t, a) => t + (Number(PRODUCTOS[a.id]?.precio) || 0) * a.cantidad, 0);
+      return { cantidad: i.cantidad, nombre: (p ? nombreItem(i) : i.id) + adic, subtotal: s.gratis ? 0 : unidad * i.cantidad };
+    }),
+    gps: LOCAL_GPS,
+    enlaceMaps: String(NEGOCIO.enlaceGoogleMaps || "").trim(),
+    telefonoLocal: soloDigitos(NEGOCIO.telefonoPublico || NEGOCIO.telefono),
   };
 }
 
