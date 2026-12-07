@@ -147,6 +147,7 @@ En la página, el botón **💬 Escríbenos** lleva al WhatsApp de Andrés, no a
 
 Quien confirma su número por WhatsApp abre la ventana de 24 h, así que el bot le puede escribir gratis:
 - **Al confirmar:** meme de *confirmado* + "Tu pedido quedó separado" con el link.
+- **En preparación** (cuando la cocina marca que lo vio, con el botón de la luz o "Visto"): meme de *en_cocina* + "Ya estamos preparando tu pedido".
 - **Listo** (en /cocina): "¡Tu pedido #X está listo! Pasa a recogerlo".
 - **Entregado:** meme de *entregado* (o *entregado_noche* tarde) + gracias y link para la reseña de Google.
 - **Cancelado** (no "No vino"): meme de *cancelado* + el WhatsApp de Andrés.
