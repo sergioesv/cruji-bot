@@ -200,8 +200,8 @@ export const NEGOCIO = {
   mensajesCortos: true, // true = saludo, menú y respuestas cortos (la gente lee la notificación sin abrir el chat)
   marca: "Papayán", // nombre del negocio que dice el bot. Cámbialo por la marca de las salchipapas si tienen una.
   emoji: "🍟",
-  lema: "Salchipapas recién hechas, a domicilio.",
-  descripcion: "salchipapas a domicilio", // cómo se describe el negocio ante la IA
+  lema: "Salchipapas recién hechas, para recoger calienticas.",
+  descripcion: "salchipapas para recoger en el local", // cómo se describe el negocio ante la IA
   ejemploPedido: "2 lomo papa y 1 salchipapa", // ejemplo que sale en el menú
   reglasProductos: `- "Salchipapa", "salchi" o "salchipapita" = la Salchipapa de $6.000 (no preguntes cuál).
 - Si dice solo "una papa" o "unas papas" sin decir cuál, pregunta si la quiere salchipapa, lomo papa, chori papa o pollo papa, y pon falta_aclarar = true.
@@ -226,6 +226,8 @@ export const NEGOCIO = {
   encargado: "Sergio",
 
   // ---------- DOMICILIOS ----------
+  // false = NO hay domicilios: el bot lo dice claro y manda a separar en la página para recoger. true = sí hay.
+  domicilios: false,
   // ⚠️ Pon los barrios a los que llegan y lo que cuesta el domicilio a cada uno (en pesos, sin puntos). Ejemplo:
   //   barrios: { "La Paz": 2000, "Ciudad Jardín": 3000 },
   // Si dejas {} vacío, el bot acepta cualquier barrio y no cobra domicilio.

@@ -1349,8 +1349,19 @@ const ESQUEMA = {
   },
 };
 
+const HAY_DOMICILIOS = NEGOCIO.domicilios !== false;
 function infoNegocio() {
   const l = [];
+  if (!HAY_DOMICILIOS) {
+    // Sin domicilios: que la IA nunca diga que sí hay
+    l.push(`NO HACEMOS DOMICILIOS por ahora (ni a ningún barrio, ni con costo extra). Solo para RECOGER en el local: ${LOCAL || "el local"}.`);
+    l.push(`Por WhatsApp no se toman pedidos: se separan en la página ${urlPublica || ""} y se recogen sin hacer fila.`);
+    l.push("Se paga al recoger, en efectivo o transferencia (Bre-B).");
+    if (!siempreAbierto()) l.push(`Horario: ${textoHorario()}${textoHorario().endsWith(".") ? "" : "."}`);
+    if (SALSAS.incluidas?.length) l.push(`Salsas incluidas gratis: ${SALSAS.incluidas.join(", ")}.`);
+    if (INFORMACION) l.push(INFORMACION);
+    return l.join("\n");
+  }
   l.push(BARRIOS.length ? `Domicilios a: ${BARRIOS.join(", ")}.` : "Hacemos domicilios.");
   l.push(`Tiempo de entrega aproximado: ${tiempoEntrega}.`);
   if (POR_DISTANCIA) l.push(`El domicilio se cobra según la distancia (desde ${pesos(TABLA_DISTANCIA[0].valor)}); el valor exacto sale en el resumen.`);
@@ -2244,7 +2255,11 @@ async function modoInformativo(c, entrada, texto, n) {
     return responder(c, `¡Claro! Este es nuestro menú 😋\n${menuRenglones()}${pieInfo()}`);
   }
 
-  // Pedido obvio ("quiero 2 salchipapas", "me regalas una costipapa", "domicilio"): directo a la página, sin gastar IA
+  // Preguntan por domicilio y no hay: se dice claro
+  if (!HAY_DOMICILIOS && /domicil|delivery|rappi|\b(envian|hacen envios?|tienen envios?|llegan a|me lo (llevan|traen|mandan|envian)|me (llevan|traen) (una|un|el|la|dos|2))\b/.test(n)) {
+    return responder(c, `Por ahora no tenemos domicilios 🙏 Solo para recoger en el local${LOCAL ? ` (${LOCAL})` : ""}.\n\nSepáralo aquí y lo encuentras calientico, sin hacer fila 👇\n${linkPagina()}`);
+  }
+  // Pedido obvio ("quiero 2 salchipapas", "me regalas una costipapa"): directo a la página, sin gastar IA
   if (/\b(quiero|quisiera|regalame|me (das|regalas|mandas|vendes|traes|envias)|pedir|pedido|domicilio|para llevar|me apartas|separame|aparta(me)?)\b/.test(n) && !/\?|cuanto|precio|vale|horario|hora|donde|abren|cierran/.test(n)) return aPagina();
   if (buscarProducto(n) && !/\?|cuanto|precio|vale|tiene|lleva|trae/.test(n)) return aPagina();
 
