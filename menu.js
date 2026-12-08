@@ -272,6 +272,7 @@ export const NEGOCIO = {
   telefonoPublico: "3108443874", // ⚠️ para LLAMAR: un número que conteste una persona (el mismo de Google Maps)
   whatsappBot: "", // ⚠️ número del bot de WhatsApp, ej: "3001234567". Vacío = la página no muestra el botón "Pedir por WhatsApp"
   enlaceGoogleMaps: "https://maps.app.goo.gl/fUrcj5piXEejk2mH7", // botón "Cómo llegar / Déjanos tu reseña"
+  instagram: "papayanpopayan", // usuario de Instagram (sin @). Sale en el pie de la página y en los datos que lee Google
   enlaceResena: "https://g.page/r/CRia5Z6Pu7L4EBM/review", // opcional: enlace directo para escribir reseña (Perfil de Google → "Pedir reseñas"). Vacío = usa el de Maps
   googleEstrellas: 4.9, // lo que muestra Google; actualízalo de vez en cuando (0 = no mostrar)
   googleResenas: 13,
