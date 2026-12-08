@@ -131,6 +131,8 @@
   .pie a { color:var(--cian); }
   .pie-botones { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
   .pie-botones a { display:inline-flex; align-items:center; min-height:44px; padding:0 14px; border-radius:999px; border:1px solid #3a332d; color:var(--tinta); text-decoration:none; font-weight:600; }
+  .pie-botones a.ig { gap:8px; }
+  .pie-botones a.ig svg { width:22px; height:22px; flex:none; }
   body.con-estado .pie { padding-bottom:40px; }
   /* Tarjeta de reseñas estilo Google */
   .resena { max-width:520px; margin:0 auto 18px; padding:0 16px; }
@@ -404,7 +406,13 @@ function pintarPie() {
   // WhatsApp de una persona del local (el del bot no toma pedidos: solo confirma números)
   const wa = String(menu.telefono || "").replace(/\D/g, "").replace(/^57(?=\d{10}$)/, "");
   if (wa.length === 10) boton("💬 Escríbenos", "https://wa.me/57" + wa);
-  if (menu.instagram) boton("📸 Instagram", "https://www.instagram.com/" + menu.instagram);
+  if (menu.instagram) {
+    boton("Instagram", "https://www.instagram.com/" + menu.instagram);
+    const ig = bs.lastChild;
+    ig.className = "ig";
+    ig.setAttribute("aria-label", "Instagram @" + menu.instagram);
+    ig.insertAdjacentHTML("afterbegin", '<svg viewBox="0 0 24 24" aria-hidden="true"><defs><radialGradient id="igDeg" cx="30%" cy="107%" r="150%"><stop offset="0" stop-color="#fdf497"/><stop offset=".05" stop-color="#fdf497"/><stop offset=".45" stop-color="#fd5949"/><stop offset=".6" stop-color="#d6249f"/><stop offset=".9" stop-color="#285AEB"/></radialGradient></defs><rect width="24" height="24" rx="6" fill="url(#igDeg)"/><rect x="5" y="5" width="14" height="14" rx="4" fill="none" stroke="#fff" stroke-width="1.8"/><circle cx="12" cy="12" r="3.3" fill="none" stroke="#fff" stroke-width="1.8"/><circle cx="16.4" cy="7.6" r="1.1" fill="#fff"/></svg>');
+  }
 }
 
 // Tarjeta "Déjanos tu reseña" con el logo de Google y la calificación
