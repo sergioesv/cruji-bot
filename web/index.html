@@ -417,7 +417,7 @@ function pintarPie() {
   // WhatsApp de una persona del local (el del bot no toma pedidos: solo confirma números)
   const wa = String(menu.telefono || "").replace(/\D/g, "").replace(/^57(?=\d{10}$)/, "");
   if (wa.length === 10) boton("Escríbenos", "https://wa.me/57" + wa, "wa", "Escríbenos por WhatsApp");
-  if (menu.instagram) boton("Instagram", "https://www.instagram.com/" + menu.instagram, "ig", "Instagram @" + menu.instagram);
+  if (menu.instagram) boton("@" + menu.instagram, "https://www.instagram.com/" + menu.instagram, "ig", "Instagram @" + menu.instagram);
 }
 
 // Tarjeta "Déjanos tu reseña" con el logo de Google y la calificación
