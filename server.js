@@ -3346,6 +3346,7 @@ function datosMenuWeb(caja = false) {
     horario: siempreAbierto() ? "" : textoHorario(),
     enlaceMaps: String(NEGOCIO.enlaceGoogleMaps || "").trim(),
     enlaceResena: String(NEGOCIO.enlaceResena || NEGOCIO.enlaceGoogleMaps || "").trim(),
+    instagram: USUARIO_IG,
     google: { ...GOOGLE },
     nequi: NEQUI,
     whatsapp: WHATSAPP_BOT,
@@ -4582,6 +4583,7 @@ app.use((_req, res, next) => {
 app.get("/salud", (_req, res) => res.send(`${MARCA}: bot activo`));
 // Página principal con los datos del negocio para Google (nombre, dirección, teléfono, menú) en JSON-LD
 const hhmm = (min) => `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
+const USUARIO_IG = String(NEGOCIO.instagram || "").trim().replace(/^@/, "").replace(/[^\w.]/g, "");
 function datosGoogle() {
   const tel = soloDigitos(NEGOCIO.telefonoPublico || NEGOCIO.telefono);
   const base = urlPublica || "";
@@ -4601,6 +4603,7 @@ function datosGoogle() {
     ...(LOCAL ? { address: { "@type": "PostalAddress", streetAddress: LOCAL.split(",")[0].trim(), addressLocality: NEGOCIO.ciudad || "", addressRegion: NEGOCIO.departamento || "", addressCountry: "CO" } } : {}),
     ...(LOCAL_GPS ? { geo: { "@type": "GeoCoordinates", latitude: LOCAL_GPS.lat, longitude: LOCAL_GPS.lng } } : {}),
     ...(NEGOCIO.enlaceGoogleMaps ? { hasMap: NEGOCIO.enlaceGoogleMaps } : {}),
+    ...(USUARIO_IG ? { sameAs: ["https://www.instagram.com/" + USUARIO_IG] } : {}),
     ...(!siempreAbierto()
       ? {
           openingHoursSpecification: HORARIO.map((h, i) =>
